@@ -6,8 +6,8 @@ Built as a teaching tool to explain WPA2 authentication at the cryptographic lev
 
 ## 🔗 Live demo
 
-> After enabling GitHub Pages, paste your link here, e.g.
-> **https://YOUR-USERNAME.github.io/wpa2-handshake-visualizer/**
+**👉 https://subhash-rgb-maker.github.io/wpa2-handshake-visualizer/**
+Open it on any phone or laptop — no install needed.
 
 ## What it shows
 
