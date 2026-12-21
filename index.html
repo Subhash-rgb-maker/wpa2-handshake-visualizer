@@ -2,8 +2,8 @@
 <html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<title>WPA2 Handshake Visualizer</title>
-<meta name="claude:search" content="An interactive, animated educational web app that visualizes the WPA2 Wi-Fi 4-way handshake and offline password cracking, step by step, in dark or light theme. Router, client and attacker sides with real in-browser cryptography (PBKDF2, PRF, HMAC-SHA1) computing PMK, PTK, KCK and MIC. Includes a smooth auto-play narration, the attacker capturing the handshake, a real dictionary crack with hashcat-format output and live guesses-per-second, a PMKID clientless attack, a live password-strength meter, the real tools used at each step (aircrack-ng, hashcat, hcxdumptool), and a glossary. A learning tool for Wi-Fi WPA2 authentication and handshake cracking.">
+<title>WPA2-Personal Handshake Visualizer</title>
+<meta name="claude:search" content="An interactive, animated educational web app that visualizes the WPA2-Personal (WPA2-PSK) 4-way handshake and offline password cracking, step by step, in dark or light theme. It computes real cryptography in the browser (PBKDF2-SHA1, PRF, HMAC-SHA1) over a real minimal EAPOL-Key frame to derive PMK, PTK, KCK and MIC, shows an attacker capturing the handshake with a valid hashcat 22000 line, runs a genuine dictionary crack, a PMKID clientless attack, and a password-strength meter comparing brute-force vs dictionary reality. Models WPA2-Personal only, not Enterprise or WPA3. A learning tool for Wi-Fi WPA2 authentication and handshake cracking.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 :root{
@@ -26,8 +26,9 @@ html,body{margin:0;background:radial-gradient(1200px 500px at 50% -10%,var(--bgg
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .wrap{max-width:980px;margin:0 auto;padding:20px 16px 70px}
 .top{display:flex;align-items:flex-start;gap:12px}
-h1{font-size:23px;font-weight:700;margin:0 0 4px;letter-spacing:-.4px}
-.sub{color:var(--muted);font-size:14px;margin:0 0 20px}
+h1{font-size:22px;font-weight:700;margin:0 0 4px;letter-spacing:-.4px}
+.sub{color:var(--muted);font-size:14px;margin:0 0 6px}
+.scope{display:inline-block;font-size:11.5px;color:var(--pmk);background:rgba(139,125,255,.12);border:1px solid rgba(139,125,255,.3);border-radius:20px;padding:2px 10px;margin:0 0 18px}
 .themebtn{margin-left:auto;flex:none;width:42px;height:42px;border-radius:12px;background:var(--panel);border:1px solid var(--border2);font-size:19px;cursor:pointer;line-height:1}
 .themebtn:hover{filter:brightness(1.15)}
 .card{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:16px}
@@ -39,6 +40,8 @@ input,textarea,select{background:var(--panel);border:1px solid var(--border2);bo
 select{font-family:var(--sans)}
 [data-theme="dark"] input,[data-theme="dark"] textarea,[data-theme="dark"] select{background:#0a1120}
 input:focus,textarea:focus,select:focus{outline:none;border-color:var(--router);box-shadow:0 0 0 3px rgba(75,141,255,.22)}
+.pskhint{font-size:11px;color:var(--dim);margin-top:3px}
+.pskhint.bad{color:var(--bad)}
 .btnrow{display:flex;gap:10px;flex-wrap:wrap;margin-top:4px}
 button{border:none;border-radius:10px;padding:10px 16px;font-size:14px;font-weight:600;cursor:pointer;font-family:var(--sans);transition:transform .1s,filter .15s,opacity .15s,box-shadow .2s}
 button:active{transform:translateY(1px)}
@@ -53,6 +56,8 @@ button:disabled{opacity:.35;cursor:not-allowed}
 .b-ghost:hover:not(:disabled){filter:brightness(1.3)}
 .nonce-row{grid-column:1/-1;display:none;gap:12px;grid-template-columns:1fr 1fr}
 .nonce-row.show{display:grid}
+.warn{border:1px solid #6a4a14;background:rgba(255,176,32,.08);color:#ffcf7a;border-radius:12px;padding:10px 13px;font-size:12.5px;margin:0 0 14px}
+[data-theme="light"] .warn{background:#fff6e6;border-color:#e4c488;color:#8a5a00}
 
 .stage{margin:22px 0 6px}
 .channel{position:relative;height:98px;margin-bottom:12px}
@@ -92,7 +97,7 @@ button:disabled{opacity:.35;cursor:not-allowed}
 .dot{width:9px;height:9px;border-radius:50%}
 .router .dot{background:var(--router);box-shadow:0 0 8px var(--router)}
 .client .dot{background:var(--client);box-shadow:0 0 8px var(--client)}
-.ptitle .role{color:var(--muted);font-size:11px;font-weight:400;margin-left:auto;text-align:right}
+.ptitle .role{color:var(--muted);font-size:10.5px;font-weight:400;margin-left:auto;text-align:right}
 .slot{opacity:0;transform:translateY(8px) scale(.98);transition:opacity .4s,transform .4s;background:var(--slot);border:1px solid var(--border);border-radius:10px;padding:7px 10px;margin-bottom:7px}
 .slot.show{opacity:1;transform:none}
 .slot.flash{animation:flash .7s ease-out}
@@ -204,8 +209,15 @@ button:disabled{opacity:.35;cursor:not-allowed}
 [data-theme="light"] .estout .big{color:#b06a00}
 .estout .lbl{font-size:11px;color:var(--muted)}
 .estout .ks{font-size:12px;color:var(--muted);margin-top:4px;font-family:var(--mono)}
+.twoest{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.twoest .estout .big{font-size:16px}
+.twoest .bf .big{color:#7fb0ff}
+[data-theme="light"] .twoest .bf .big{color:#2f6ad8}
+.twoest .rl .big{color:var(--bad)}
 .pwbar{height:7px;background:var(--border);border-radius:7px;overflow:hidden;margin-top:9px}
 #pwBar{height:100%;width:0;background:var(--bad);transition:width .25s,background .25s}
+.gap{font-size:12.5px;color:var(--muted);margin-top:10px;background:var(--panel2);border-radius:8px;padding:9px 11px}
+.gap b{color:var(--text)}
 .glossary{margin-top:24px;border:1px solid var(--border);border-radius:14px;background:var(--panel);overflow:hidden}
 .glossary summary{cursor:pointer;padding:14px 16px;font-weight:700;font-size:15px;list-style:none;user-select:none}
 .glossary summary::-webkit-details-marker{display:none}
@@ -214,28 +226,30 @@ button:disabled{opacity:.35;cursor:not-allowed}
 .glossary[open] summary{border-bottom:1px solid var(--border)}
 .gterms{padding:14px 16px;display:grid;grid-template-columns:1fr 1fr;gap:10px 20px;font-size:13.5px;color:var(--muted)}
 .gterms b{color:var(--text)}
-.hint{text-align:center;color:var(--dim);font-size:12px;margin-top:18px}
-@media(max-width:560px){.controls,.estgrid,.haverow,.gterms{grid-template-columns:1fr}.nonce-row.show{grid-template-columns:1fr}.node{width:40px;height:40px}.slot .v,.slot .k{font-size:10px}}
+.hint{text-align:center;color:var(--dim);font-size:12px;margin-top:18px;line-height:1.6}
+.hint b{color:var(--muted)}
+@media(max-width:560px){.controls,.estgrid,.haverow,.gterms,.twoest{grid-template-columns:1fr}.nonce-row.show{grid-template-columns:1fr}.node{width:40px;height:40px}.slot .v,.slot .k{font-size:10px}}
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="top">
-    <div><h1>WPA2 4-way handshake visualizer</h1>
-    <p class="sub">Watch the real math behind the 2 seconds of "Connecting…" — then watch an attacker try to crack it.</p></div>
+    <div><h1>WPA2-Personal 4-way handshake visualizer</h1>
+    <p class="sub">Watch the real math behind the 2 seconds of "Connecting…" — then watch an attacker try to crack it.</p>
+    <span class="scope">Models WPA2-Personal (PSK) only — not WPA2-Enterprise or WPA3-SAE</span></div>
     <button class="themebtn" id="themeBtn" title="Switch light / dark">🌙</button>
   </div>
 
   <div class="card">
     <div class="controls">
       <div class="ctl full"><label>Network name (SSID)</label><input id="ssid" value="satyakumar"></div>
-      <div class="ctl"><label>Router's real password</label><input id="rpass" value="cricket123"></div>
+      <div class="ctl"><label>Router's real password (PSK)</label><input id="rpass" value="cricket123"><div class="pskhint" id="rhint"></div></div>
       <div class="ctl"><label>Password you type (client)</label><input id="cpass" value="cricket123"></div>
-      <div class="ctl"><label>Router MAC (AA)</label><input id="rmac" value="fc:7a:58:4e:58:aa"></div>
-      <div class="ctl"><label>Client MAC (SA)</label><input id="cmac" value="d0:2a:4f:9a:0a:29"></div>
+      <div class="ctl"><label>AP MAC / BSSID (AA)</label><input id="rmac" value="fc:7a:58:4e:58:aa"></div>
+      <div class="ctl"><label>Client MAC / STA (SA)</label><input id="cmac" value="d0:2a:4f:9a:0a:29"></div>
       <div class="nonce-row" id="nonceRow">
-        <div class="ctl"><label>ANonce (router random)</label><input id="anonce" readonly></div>
-        <div class="ctl"><label>SNonce (client random)</label><input id="snonce" readonly></div>
+        <div class="ctl"><label>ANonce (AP's fresh number)</label><input id="anonce" readonly></div>
+        <div class="ctl"><label>SNonce (client's fresh number)</label><input id="snonce" readonly></div>
       </div>
       <div class="ctl full"><div class="btnrow">
         <button class="b-ghost" id="genBtn">↻ Generate nonces</button>
@@ -257,20 +271,20 @@ button:disabled{opacity:.35;cursor:not-allowed}
 
     <div class="panels">
       <div class="panel router" id="panel-r">
-        <div class="ptitle"><span class="dot"></span>Router (AP)<span class="role">uses its<br>real password</span></div>
+        <div class="ptitle"><span class="dot"></span>Router (AP · authenticator)<span class="role">uses its<br>real password</span></div>
         <div class="slot" id="r-pmk"><div class="k"><span>PMK</span></div><div class="v"></div></div>
-        <div class="slot" id="r-anonce"><div class="k"><span>ANonce</span><span class="tag rnd">random</span></div><div class="v"></div></div>
+        <div class="slot" id="r-anonce"><div class="k"><span>ANonce</span><span class="tag rnd">fresh</span></div><div class="v"></div></div>
         <div class="slot" id="r-ptk"><div class="k"><span>PTK</span></div><div class="v"></div></div>
         <div class="slot" id="r-kck"><div class="k"><span>KCK</span><span class="tag key">signs</span></div><div class="v"></div></div>
-        <div class="slot mic" id="r-mic"><div class="k"><span>MIC it expects</span></div><div class="v"></div></div>
+        <div class="slot mic" id="r-mic"><div class="k"><span>MIC it expects (msg ②)</span></div><div class="v"></div></div>
       </div>
       <div class="panel client" id="panel-c">
-        <div class="ptitle"><span class="dot"></span>Client (phone)<span class="role">uses the<br>typed password</span></div>
+        <div class="ptitle"><span class="dot"></span>Client (STA · supplicant)<span class="role">uses the<br>typed password</span></div>
         <div class="slot" id="c-pmk"><div class="k"><span>PMK</span></div><div class="v"></div></div>
-        <div class="slot" id="c-snonce"><div class="k"><span>SNonce</span><span class="tag rnd">random</span></div><div class="v"></div></div>
+        <div class="slot" id="c-snonce"><div class="k"><span>SNonce</span><span class="tag rnd">fresh</span></div><div class="v"></div></div>
         <div class="slot" id="c-ptk"><div class="k"><span>PTK</span></div><div class="v"></div></div>
         <div class="slot" id="c-kck"><div class="k"><span>KCK</span><span class="tag key">signs</span></div><div class="v"></div></div>
-        <div class="slot mic" id="c-mic"><div class="k"><span>MIC it sends</span></div><div class="v"></div></div>
+        <div class="slot mic" id="c-mic"><div class="k"><span>MIC it sends (msg ②)</span></div><div class="v"></div></div>
       </div>
     </div>
 
@@ -300,13 +314,14 @@ button:disabled{opacity:.35;cursor:not-allowed}
     <!-- ATTACKER -->
     <div class="atkcard" id="atkcard">
       <div class="atkhead"><span class="rd"></span>Attacker — offline crack<span class="st" id="atkstatus">waiting to capture…</span></div>
-      <p class="atkintro">The attacker just sits nearby and listens. When message ② flew past, they <b>copied it</b> — no password needed to capture. Now they take it <b>offline</b> and guess passwords against the captured signature, as fast as their machine allows.</p>
+      <div class="warn" style="margin-top:12px">⚠️ Educational simulation — everything runs in your browser and never touches any real Wi-Fi. Only capture or test handshakes on networks you <b>own or are explicitly authorized</b> to assess.</div>
+      <p class="atkintro">The attacker sits nearby and listens. Often they first send a <b>deauth</b> (<code>aireplay-ng --deauth</code>) to knock a device off so it reconnects — forcing a fresh handshake. When message ② flies past, they <b>copy it</b> (no password needed), then take it <b>offline</b> and guess passwords against the captured signature.</p>
       <div class="haverow">
-        <div class="havebox has"><h4>✓ What they captured</h4><ul><li>SSID + both MAC addresses</li><li>ANonce + SNonce (both randoms)</li><li>The MIC (the signature)</li></ul></div>
+        <div class="havebox has"><h4>✓ What they captured</h4><ul><li>SSID + both MAC addresses</li><li>ANonce + SNonce (both fresh numbers)</li><li>The EAPOL frame + its MIC</li></ul></div>
         <div class="havebox no"><h4>✗ What they DON'T have</h4><ul><li>The password</li><li>PMK · PTK · KCK</li><li>Any way to read it — only to <b>guess</b></li></ul></div>
       </div>
       <div class="toolrow"><span>🛠 Real tools:</span><span class="toolchip">airodump-ng</span><span class="toolchip">aireplay-ng --deauth</span><span class="toolchip">aircrack-ng</span><span class="toolchip">hashcat -m 22000</span></div>
-      <div class="hashwrap" style="margin-top:14px"><div class="hashlbl"><span>Captured handshake — hashcat <code>-m 22000</code> format</span><button id="copyHash">Copy</button></div>
+      <div class="hashwrap" style="margin-top:14px"><div class="hashlbl"><span>Captured handshake — hashcat <code>-m 22000</code> line (real EAPOL frame)</span><button id="copyHash">Copy</button></div>
         <div class="hashline" id="hashline">— no handshake captured yet —</div></div>
       <p class="sectlbl">Wordlist (one password per line — like a slice of <code>rockyou.txt</code>)</p>
       <textarea id="wordlist" rows="6" spellcheck="false">123456
@@ -322,7 +337,7 @@ cricket123
 sunshine
 princess
 letmein</textarea>
-      <div class="btnrow"><button class="b-atk" id="crackBtn" disabled>▶ Start cracking</button><button class="b-ghost" id="bruteBtn">Try brute force (random 4 chars)</button></div>
+      <div class="btnrow"><button class="b-atk" id="crackBtn" disabled>▶ Start cracking</button><button class="b-ghost" id="bruteBtn">Add a random 8-char password</button></div>
       <div class="crackstats" style="margin-top:14px"><span>tried: <b id="cTried">0</b></span><span>speed: <b id="cRate">0</b> guesses/s</span><span>elapsed: <b id="cTime">0.0s</b></span></div>
       <div class="crackbar"><div class="crackfill" id="crackfill"></div></div>
       <div class="term" id="term"><span class="try">$ waiting for a captured handshake…</span></div>
@@ -335,17 +350,24 @@ letmein</textarea>
           <div class="ctl"><label>Characters used</label><select id="eSet"><option value="26">lowercase (a–z)</option><option value="36">letters+digits lowercase</option><option value="62" selected>A–Z a–z 0–9</option><option value="95">+ symbols (full keyboard)</option></select></div>
           <div class="ctl"><label>Attacker's hardware</label><select id="eRate"><option value="150">this browser (measured)</option><option value="4500">laptop CPU (~4.5k/s)</option><option value="500000" selected>gaming GPU (~500k/s)</option><option value="5000000">8×GPU rig (~5M/s)</option></select></div>
         </div>
-        <div class="estout"><div class="lbl">average time to crack</div><div class="big" id="eTime">—</div><div class="ks" id="eKs"></div></div>
-        <p class="sectlbl" style="margin-top:16px">Live strength — type any password</p>
+        <div class="estout"><div class="lbl">average time to crack (brute force)</div><div class="big" id="eTime">—</div><div class="ks" id="eKs"></div></div>
+        <p class="gap" style="margin-top:12px">⚠️ These speeds and times are <b>illustrative estimates</b>. Real speed depends on hardware, hashcat version, and settings — and human passwords are attacked with <b>dictionaries + rules</b>, not uniform brute force.</p>
+
+        <p class="sectlbl" style="margin-top:16px">Live strength — type any password (brute-force math vs dictionary reality)</p>
         <input id="pwTest" placeholder="e.g. your real Wi-Fi password">
-        <div class="estout" style="margin-top:10px"><div class="lbl">this password would take</div><div class="big" id="pwTime">—</div><div class="ks" id="pwInfo">type above to test</div><div class="pwbar"><div id="pwBar"></div></div></div>
+        <div class="twoest">
+          <div class="estout bf"><div class="lbl">brute-force (every combo)</div><div class="big" id="pwBF">—</div></div>
+          <div class="estout rl"><div class="lbl">realistic (dictionary + rules)</div><div class="big" id="pwRL">—</div></div>
+        </div>
+        <div class="pwbar"><div id="pwBar"></div></div>
+        <div class="gap" id="pwGap">Type a password to see the gap — human passwords die to dictionaries no matter how long they are.</div>
       </div>
     </div>
 
     <!-- PMKID -->
     <div class="pmkcard" id="pmkcard">
       <div class="atkhead"><span class="rd" style="background:#8b7dff;box-shadow:0 0 10px rgba(139,125,255,.6)"></span>PMKID — the clientless attack<span class="st" id="pmStatus">no client needed</span></div>
-      <p class="atkintro">This one skips the phone entirely. The attacker asks the router <b>directly</b>, and many routers reply with a <b>PMKID</b> baked into Message ① — built from only the master key and the two MAC addresses. One request, no waiting for anyone to connect, no deauth. (Not every router exposes one — when it doesn't, nothing comes back.)</p>
+      <p class="atkintro">Some access points expose a <b>PMKID</b> that can be captured without waiting for a client to finish a four-way handshake — built from the master key and the two MAC addresses. When available, it can be tested offline. This is <b>implementation-dependent</b> — not every router exposes one.</p>
       <div class="channel" style="height:70px">
         <div class="node r" id="pm-r">AP</div>
         <div class="beam" id="pm-beam"></div>
@@ -355,13 +377,13 @@ letmein</textarea>
       <div class="haverow">
         <div class="havebox pmkrbox"><h4 style="color:var(--pmk);margin:0 0 4px;font-size:11px;letter-spacing:.4px;text-transform:uppercase">Router (AP)</h4>
           <div class="slot" id="pm-pmk" style="margin:6px 0 0"><div class="k"><span>PMK</span></div><div class="v"></div></div>
-          <div class="slot" id="pm-pmkid" style="margin:6px 0 0"><div class="k"><span>PMKID it puts in Message ①</span></div><div class="v"></div></div></div>
+          <div class="slot" id="pm-pmkid" style="margin:6px 0 0"><div class="k"><span>PMKID it may expose</span></div><div class="v"></div></div></div>
         <div class="havebox no"><h4>🎯 Attacker captured</h4>
           <div class="slot" id="pm-cap" style="margin:6px 0 0"><div class="k"><span>PMKID</span></div><div class="v"></div></div>
           <div style="font-size:12px;color:var(--muted);margin-top:8px">No client. No nonces. No MIC. Just this one value to attack.</div></div>
       </div>
       <div class="toolrow"><span>🛠 Real tools:</span><span class="toolchip">hcxdumptool</span><span class="toolchip">hcxpcapngtool</span><span class="toolchip">hashcat -m 22000</span></div>
-      <div class="formula" style="border-left-color:#8b7dff;color:#cfc6ff;margin-top:12px">PMKID = HMAC-SHA1( PMK , "PMK Name" + AP_MAC + STA_MAC )</div>
+      <div class="formula" style="border-left-color:#8b7dff;color:#cfc6ff;margin-top:12px">PMKID = HMAC-SHA1( PMK , "PMK Name" + AP_MAC + STA_MAC )  → first 128 bits</div>
       <div class="hashwrap"><div class="hashlbl"><span>Captured PMKID — hashcat <code>-m 22000</code> (type 01)</span><button id="pmCopy">Copy</button></div>
         <div class="hashline" id="pm-hash">— run the capture above —</div></div>
       <div class="btnrow">
@@ -371,34 +393,47 @@ letmein</textarea>
       <div class="crackbar"><div class="crackfill" id="pmFill" style="background:linear-gradient(90deg,#8b7dff,#ff8f1f)"></div></div>
       <div class="term" id="pmTerm"><span class="try">$ run the PMKID capture to begin…</span></div>
       <div class="crackres" id="pmRes"></div>
-      <p style="font-size:12.5px;color:var(--muted);margin:12px 0 0">Same wordlist as above. Each guess here does <b>one less step</b> than the handshake crack — just PMK → PMKID, no PTK. Faster to set up, but a strong password is still unguessable.</p>
+      <p style="font-size:12.5px;color:var(--muted);margin:12px 0 0">Each guess still runs the <b>expensive PBKDF2</b> (PMK) — PMKID just skips the PTK/MIC step. The real advantage isn't faster cracking; it's <b>easier capture</b> (no client handshake needed).</p>
     </div>
+
+    <!-- WHAT IT SIMPLIFIES -->
+    <details class="glossary" style="margin-top:22px">
+      <summary>🔎 What this simulation simplifies (honest notes)</summary>
+      <div class="gterms" style="grid-template-columns:1fr">
+        <div>• Models <b>WPA2-Personal (PSK)</b> only — not WPA2-Enterprise (802.1X/EAP, where the PMK comes from the EAP exchange) or WPA3 (SAE, which resists this offline attack entirely).</div>
+        <div>• The MIC is computed over a <b>real but minimal</b> EAPOL-Key Message-2 frame (standard RSN IE); some optional fields use fixed values.</div>
+        <div>• Message ③'s <b>GTK encryption under the KEK</b> is represented conceptually, not fully performed.</div>
+        <div>• Cracking runs on <b>browser Web Crypto (CPU)</b> — speeds are nothing like a dedicated GPU running real hashcat. Verify any exported hash against your own hashcat before real use.</div>
+        <div>• The brute-force estimator is an <b>illustrative upper bound</b>; real attackers use dictionaries, rules and leaked-password lists.</div>
+        <div>• Recovering the PSK lets an attacker <b>join the WLAN</b> — it isn't automatic access to every device (client isolation, VLANs, VPNs still apply), and it isn't the router's admin password.</div>
+      </div>
+    </details>
 
     <!-- GLOSSARY -->
     <details class="glossary">
       <summary>📖 Glossary — tap any time you forget a term</summary>
       <div class="gterms">
         <div><b>SSID</b> — the Wi-Fi network's name.</div>
-        <div><b>BSSID</b> — the router's MAC address (its hardware ID).</div>
-        <div><b>Password (PSK)</b> — the shared secret you type to join.</div>
-        <div><b>PMK</b> — 256-bit master key from password + SSID. Same on both sides.</div>
-        <div><b>PTK</b> — one-time session key for this connection, from PMK + both randoms.</div>
-        <div><b>KCK</b> — the slice of the PTK that <i>signs</i> messages.</div>
+        <div><b>AP MAC / BSSID</b> — the MAC of the specific AP radio in the handshake (differs across 2.4/5 GHz, mesh, virtual SSIDs).</div>
+        <div><b>Password / PSK</b> — the shared passphrase (8–63 chars) you type.</div>
+        <div><b>PMK</b> — 256-bit master key = PBKDF2(PSK, SSID). (In WPA2-Enterprise it comes from 802.1X/EAP instead.)</div>
+        <div><b>PTK</b> — one-time session key from PMK + both nonces + both MACs.</div>
+        <div><b>KCK</b> — the slice of the PTK that <i>signs</i> (computes the MIC).</div>
         <div><b>KEK</b> — the slice that encrypts the group key.</div>
-        <div><b>TK</b> — the slice that encrypts your actual traffic.</div>
-        <div><b>MIC</b> — the signature proving you know the password, without sending it.</div>
-        <div><b>GTK</b> — shared key for broadcast traffic to all devices.</div>
-        <div><b>Nonce</b> — a one-time random number. ANonce = router's, SNonce = phone's.</div>
-        <div><b>PMKID</b> — a fingerprint of the PMK some routers reveal → clientless attack.</div>
-        <div><b>EAPOL</b> — the message format the handshake travels in.</div>
-        <div><b>4-way handshake</b> — the 4 messages that prove the password and set up keys.</div>
-        <div><b>Deauth</b> — a forced disconnect, to make a device reconnect so its handshake can be caught.</div>
+        <div><b>TK</b> — the slice that encrypts your actual traffic (via CCMP).</div>
+        <div><b>MIC</b> — a keyed hash (HMAC-SHA1) over the EAPOL frame using the KCK; proves <i>possession of the derived key</i>, without sending the password.</div>
+        <div><b>GTK</b> — shared key for broadcast/multicast traffic.</div>
+        <div><b>Nonce</b> — a fresh, one-time number (not secret). ANonce from the AP, SNonce from the client; they make each session's PTK unique.</div>
+        <div><b>PMKID</b> — a fingerprint of the PMK some APs expose → clientless attack.</div>
+        <div><b>EAPOL</b> — the frame format the handshake messages travel in.</div>
+        <div><b>4-way handshake</b> — the 4 EAPOL-Key messages that mutually authenticate both sides, derive a fresh PTK, and deliver the GTK.</div>
+        <div><b>Deauth</b> — a forced disconnect, to make a device reconnect so its handshake can be captured.</div>
         <div><b>Monitor mode</b> — a Wi-Fi card mode that sniffs all nearby traffic, needed to capture.</div>
       </div>
     </details>
   </div>
 
-  <p class="hint">Real cryptography (PBKDF2-SHA1 · HMAC-SHA1) runs in your browser — every value, and every crack attempt, is genuine.</p>
+  <p class="hint">The key derivation and HMAC-SHA1 MIC are computed with <b>real algorithms over a real (minimal) WPA2 EAPOL-Key frame</b> — but this is a <b>WPA2-Personal simulation</b>, not a live capture. Verify any exported hash against your own hashcat before real use.</p>
 </div>
 
 <script>
@@ -422,13 +457,25 @@ function toHex(u8){return Array.from(u8).map(b=>b.toString(16).padStart(2,'0')).
 function strHex(s){return toHex(enc.encode(s))}
 function macBytes(s){const h=s.replace(/[^0-9a-fA-F]/g,'');const a=new Uint8Array(6);for(let i=0;i<6;i++)a[i]=parseInt(h.substr(i*2,2),16)||0;return a}
 function hexBytes(s){const h=s.replace(/[^0-9a-fA-F]/g,'');const a=new Uint8Array(h.length/2);for(let i=0;i<a.length;i++)a[i]=parseInt(h.substr(i*2,2),16);return a}
+function u16(n){return Uint8Array.of((n>>8)&0xff,n&0xff)}
 function cmpB(a,b){for(let i=0;i<Math.min(a.length,b.length);i++){if(a[i]!==b[i])return a[i]-b[i]}return a.length-b.length}
 function cat(...a){let n=0;a.forEach(x=>n+=x.length);const r=new Uint8Array(n);let o=0;a.forEach(x=>{r.set(x,o);o+=x.length});return r}
 async function pbkdf2(p,s,it,bits){const k=await crypto.subtle.importKey('raw',enc.encode(p),'PBKDF2',false,['deriveBits']);return new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt:enc.encode(s),iterations:it,hash:'SHA-1'},k,bits))}
 async function hmac(kB,dB){const k=await crypto.subtle.importKey('raw',kB,{name:'HMAC',hash:'SHA-1'},false,['sign']);return new Uint8Array(await crypto.subtle.sign('HMAC',k,dB))}
 async function prf(kB,label,dB,bits){const n=bits/8;let r=new Uint8Array(0);let i=0;while(r.length<n){r=cat(r,await hmac(kB,cat(enc.encode(label),Uint8Array.of(0),dB,Uint8Array.of(i))));i++}return r.slice(0,n)}
-const EAPOL=enc.encode("EAPOL-Key frame (message 2 body)");
 const L="Pairwise key expansion";
+const RSNIE=hexBytes("30140100000fac040100000fac040100000fac020000");  /* STA RSN IE (CCMP/PSK) */
+const MIC_OFF=81;
+/* build a real (minimal) EAPOL-Key frame; M2 keyInfo 0x010a, M3 keyInfo 0x13ca */
+function buildEapol(nonce,keyInfo,mic){
+  const body=cat(Uint8Array.of(0x02),u16(keyInfo),u16(0x0010),hexBytes("0000000000000001"),nonce,new Uint8Array(16),new Uint8Array(8),new Uint8Array(8),mic,u16(RSNIE.length),RSNIE);
+  return cat(Uint8Array.of(0x02,0x03),u16(body.length),body);
+}
+async function micOver(kck,nonce,keyInfo){
+  const zeroed=buildEapol(nonce,keyInfo,new Uint8Array(16));
+  const mic=(await hmac(kck,zeroed)).slice(0,16);
+  return {mic:toHex(mic),frame:toHex(buildEapol(nonce,keyInfo,mic))};
+}
 
 async function computeAll(){
   const ssid=$('ssid').value,rp=$('rpass').value,cp=$('cpass').value;
@@ -437,15 +484,20 @@ async function computeAll(){
   const AN=hexBytes($('anonce').value),SN=hexBytes($('snonce').value);
   const lm=cmpB(AA,SA)<=0?AA:SA,hm=cmpB(AA,SA)<=0?SA:AA,ln=cmpB(AN,SN)<=0?AN:SN,hn=cmpB(AN,SN)<=0?SN:AN;
   const data=cat(lm,hm,ln,hn);
-  async function side(pw){const pmk=await pbkdf2(pw,ssid,4096,256);const ptk=await prf(pmk,L,data,384);
-    return{pmk:toHex(pmk),ptk:toHex(ptk),kck:toHex(ptk.slice(0,16)),mic:toHex((await hmac(ptk.slice(0,16),EAPOL)).slice(0,16))}}
+  async function side(pw){const pmk=await pbkdf2(pw,ssid,4096,256);const ptk=await prf(pmk,L,data,384);const kck=ptk.slice(0,16);
+    const m2=await micOver(kck,SN,0x010a);
+    return{pmk:toHex(pmk),ptk:toHex(ptk),kck:toHex(kck),mic:m2.mic,frame:m2.frame}}
   const c=await side(cp),r=await side(rp);
+  const m3=await micOver(hexBytes(r.kck),AN,0x13ca);          /* router's distinct msg-3 MIC */
   const rpmk=await pbkdf2(rp,ssid,4096,256);
   const pmkid=toHex((await hmac(rpmk,cat(enc.encode("PMK Name"),AA,SA))).slice(0,16));
-  return{rp,cp,ssid,data,AA,SA,AAh:toHex(AA),SAh:toHex(SA),AN:toHex(AN),SN:toHex(SN),client:c,router:r,pmkid,match:c.mic===r.mic};
+  return{rp,cp,ssid,data,AA,SA,SNb:SN,ANb:AN,AAh:toHex(AA),SAh:toHex(SA),AN:toHex(AN),SN:toHex(SN),client:c,router:r,mic3:m3.mic,pmkid,match:c.mic===r.mic};
 }
 function genNonces(){$('anonce').value=toHex(crypto.getRandomValues(new Uint8Array(32)));$('snonce').value=toHex(crypto.getRandomValues(new Uint8Array(32)));$('nonceRow').classList.add('show')}
 $('genBtn').onclick=genNonces;
+function pskCheck(){const v=$('rpass').value,h=$('rhint');const n=v.length;
+  if(n>=8&&n<=63){h.textContent="";h.className="pskhint"}else{h.className="pskhint bad";h.textContent="⚠ WPA2 passphrases must be 8–63 characters — a real router would reject this (shown here for the demo)."}}
+$('rpass').addEventListener('input',pskCheck);
 
 const alive=t=>t===runId;const token=()=>++runId;const wait=ms=>new Promise(r=>setTimeout(r,ms*speedMul));
 function scramble(el,final,t){return new Promise(res=>{if(SCR<=0){el.textContent=final;return res()}
@@ -469,26 +521,26 @@ async function captureAnim(t){$('atklink').classList.add('on');const ap=$('atkpa
   await wait(520);ap.style.opacity='0';setTimeout(()=>{ap.style.display='none';ap.style.opacity='1'},300);captureHandshake()}
 
 function stepData(){const c=S.client,r=S.router;return[
- {s:"Step 0 of 6",t:"Both sides build the PMK",f:"PMK = PBKDF2( password , SSID , 4096 rounds , 256 bits )",
+ {s:"Setup · before any message",t:"Both sides have the PMK",f:"PMK = PBKDF2( PSK , SSID , 4096 rounds , 256 bits )",
   vals:[["Router PMK — from \""+S.rp+"\"",r.pmk],["Client PMK — from \""+S.cp+"\"",c.pmk]],
-  e:"Before <b>any</b> message, each side turns the password + the network name into a 256-bit master key — <b>on its own, no talking yet.</b> 4096 rounds of hashing make it slow on purpose.",tools:[]},
- {s:"Message ① of 4",t:"Router → Client: ANonce",f:"(router rolls a fresh 256-bit random number)",
+  e:"The AP <b>already holds its PMK</b> (cached when the Wi-Fi was set up). Your phone computes its own copy now, from the passphrase + network name. 4096 rounds make it deliberately slow — no talking yet.",tools:[]},
+ {s:"Message ① of 4",t:"Router → Client: ANonce",f:"(AP sends a fresh 256-bit number)",
   vals:[["ANonce (sent in the clear)",S.AN]],
-  e:"The router sends its <b>random number</b>. It isn't secret — it's just an ingredient both sides will stir into the session key.",tools:["airmon-ng","airodump-ng"]},
- {s:"Client computes",t:"Client builds the PTK and signs",f:"PTK = PRF( PMK , \"Pairwise key expansion\" , MACs + both nonces )\nMIC = HMAC-SHA1( KCK , message )",
-  vals:[["Client PTK (384-bit session key)",c.ptk],["KCK — the part that signs",c.kck],["MIC — the signature",c.mic]],
-  e:"Now the phone has <b>both</b> random numbers, so it builds the one-time session key (<b>PTK</b>), takes the signing part (<b>KCK</b>), and signs the message → the <b>MIC</b>.",tools:[]},
- {s:"Message ② of 4",t:"Client → Router: SNonce + MIC",f:"on the air:  SNonce  +  MIC          ( the PTK is NOT sent )",
+  e:"The phone has already done 802.11 <b>open-authentication + association</b>; this is the first <b>key</b> message. The AP sends its fresh number (ANonce) — not secret, just an ingredient.",tools:["airmon-ng","airodump-ng"]},
+ {s:"Client computes",t:"Client builds the PTK and signs",f:"PTK = PRF( PMK , \"Pairwise key expansion\" , MACs + both nonces )\nMIC = HMAC-SHA1( KCK , EAPOL-Key frame )",
+  vals:[["Client PTK (384-bit session key)",c.ptk],["KCK — the part that signs",c.kck],["MIC — over the real EAPOL frame",c.mic]],
+  e:"Now the phone has <b>both</b> nonces, so it builds the one-time session key (<b>PTK</b>), takes the signing part (<b>KCK</b>), and computes the <b>MIC</b> — a keyed hash over the real Message-2 EAPOL-Key frame.",tools:[]},
+ {s:"Message ② of 4",t:"Client → Router: SNonce + MIC",f:"on the air:  SNonce  +  the EAPOL frame (with MIC)      ( the PTK is NOT sent )",
   vals:[["SNonce",S.SN],["MIC",c.mic]],
-  e:"The phone sends its random number and the signature. <b>The key itself never travels</b> — only the nonce and the MIC. An <b>attacker nearby copies this exact packet</b> (see the attacker's console below).",tools:["airodump-ng","aireplay-ng --deauth"]},
- {s:"Router verifies",t:"Router rebuilds the key and checks the signature",f:"router: PTK = PRF(PMK,…) → MIC′ = HMAC-SHA1(KCK, message)\ncompare   MIC′   vs   the MIC received",
+  e:"The phone sends its nonce and the signed frame. <b>The key itself never travels</b> — only the nonce and the MIC. An <b>attacker nearby copies this exact packet</b> (see the attacker's console below).",tools:["airodump-ng","aireplay-ng --deauth"]},
+ {s:"Router verifies",t:"Router rebuilds the key and checks the signature",f:"AP: PTK = PRF(PMK,…) → MIC′ = HMAC-SHA1(KCK, frame)\ncompare   MIC′   vs   the MIC received",
   vals:[["Router's expected MIC",r.mic],["Client's sent MIC",c.mic],["Verdict",S.match?"MATCH ✓":"MISMATCH ✗"]],
-  e:S.match?"The router built its <b>own</b> key from its real password, re-made the signature, and it <b>matches</b>. The phone proved it knows the password — <b>without ever sending it.</b>":"The typed password was different → different PMK → PTK → KCK → MIC. The router's expected signature <b>doesn't match</b>. <b>Rejected.</b>",tools:[]},
- {s:"Message ③ of 4",t:"Router → Client: its MIC + group key",f:"router → phone:  router's MIC  +  GTK (encrypted)  +  \"install keys\"",
-  vals:[["GTK","the shared broadcast key"]],
-  e:"The router sends <b>its own</b> signature (so now both sides are proven to each other) plus the shared broadcast key (<b>GTK</b>), and says: install the keys.",tools:[]},
- {s:"Message ④ of 4",t:"Client → Router: ACK",f:S.match?"handshake complete  →  DHCP gives an IP  →  internet":"handshake failed  →  no connection",vals:[],
-  e:S.match?"The phone confirms the keys are in. Handshake <b>complete</b> → the router hands out an <b>IP address</b> → you're online. And the attacker now holds a full handshake to attack offline, forever.":"No valid handshake → no keys installed, <b>no IP given</b>. The phone shows \"incorrect password.\"",tools:[]}
+  e:S.match?"The AP built its <b>own</b> key from its real passphrase, re-made the MIC over the same frame, and it <b>matches</b>. The phone proved it holds the right derived key — <b>without ever sending the password.</b>":"The typed password was different → different PMK → PTK → KCK → MIC. The AP's expected MIC <b>doesn't match</b>. <b>Rejected.</b>",tools:[]},
+ {s:"Message ③ of 4",t:"Router → Client: key-installation message",f:"AP → STA:  MIC-authenticated frame  +  encrypted GTK  +  \"install keys\"",
+  vals:[["Router's message-③ MIC (a different frame)",S.mic3],["GTK","shared broadcast key (encrypted under the KEK)"]],
+  e:"The AP sends a <b>MIC-authenticated key-installation message</b>. Note its MIC is <b>a different value</b> — it's over a different frame (ANonce, GTK present, no SNonce). It carries the protected <b>GTK</b> and tells the client to install the negotiated keys.",tools:[]},
+ {s:"Message ④ of 4",t:"Client → Router: key-installation confirmation",f:S.match?"EAPOL-Key confirm  →  keys installed  →  DHCP → IP → traffic (CCMP-encrypted)":"handshake failed  →  no keys installed",vals:[],
+  e:S.match?"The phone confirms with its own <b>EAPOL-Key message</b> (not a plain Wi-Fi ACK). Handshake <b>complete</b> → DHCP gives an IP. From here, <b>CCMP uses the keys to encrypt your traffic</b> — the handshake itself only authenticated and set up keys; it never carried your data.":"No valid handshake → no keys installed, <b>no IP</b>. The phone shows \"incorrect password.\"",tools:[]}
 ]}
 
 function renderTools(tools){const el=$('dtools');
@@ -513,7 +565,7 @@ async function animStep(i,t){const c=S.client,r=S.router;
     $('r-mic').classList.remove('comparing');$('c-mic').classList.remove('comparing');const cls=S.match?'ok':'bad';
     ['r-mic','c-mic'].forEach(id=>{$(id).classList.add(cls);if(S.match)$(id).classList.add('okpulse');else $(id).classList.add('shake');setTimeout(()=>$(id).classList.remove('okpulse','shake'),1000)})}
   else if(i===5){await fly('r2c','③ MIC + GTK',t);active('c','active');setTimeout(()=>active(),400)}
-  else if(i===6){await fly('c2r','④ ACK',t);active();if(!alive(t))return;await wait(200);showBanner()}}
+  else if(i===6){await fly('c2r','④ confirm',t);active();if(!alive(t))return;await wait(200);showBanner()}}
 function setFinal(i){const c=S.client,r=S.router;
   if(i===0){reveal('r-pmk',r.pmk,0,false);reveal('c-pmk',c.pmk,0,false)}
   if(i===1)reveal('r-anonce',S.AN,0,false);
@@ -521,17 +573,16 @@ function setFinal(i){const c=S.client,r=S.router;
   if(i===3){reveal('c-snonce',S.SN,0,false);$('atklink').classList.add('on');$('node-atk').classList.add('capturing');captureHandshake()}
   if(i>=4){reveal('r-ptk',r.ptk,0,false);reveal('r-kck',r.kck,0,false);reveal('r-mic',r.mic,0,false);const cls=S.match?'ok':'bad';$('r-mic').classList.add(cls);$('c-mic').classList.add(cls)}
   if(i>=6)showBanner()}
-function showBanner(){const b=$('banner');if(S.match){b.className="banner ok show";b.innerHTML="✓ Connected<div class='small'>Signatures matched — password proven, keys installed, IP assigned.</div>"}else{b.className="banner bad show";b.innerHTML="✗ Wrong password<div class='small'>Signatures didn't match — the router rejected the client.</div>"}}
+function showBanner(){const b=$('banner');if(S.match){b.className="banner ok show";b.innerHTML="✓ Connected<div class='small'>Signatures matched — password proven, keys installed, traffic now CCMP-encrypted.</div>"}else{b.className="banner bad show";b.innerHTML="✗ Wrong password<div class='small'>Signatures didn't match — the AP rejected the client.</div>"}}
 function resetVisual(){document.querySelectorAll('.panel .slot').forEach(s=>{s.className=s.className.replace(/\b(show|flash|ok|bad|okpulse|shake|comparing)\b/g,'').trim();s.querySelector('.v').textContent=''});
   $('banner').className='banner';$('packet').style.display='none';$('beam').classList.remove('on');$('atklink').classList.remove('on');$('node-atk').classList.remove('capturing');active();endDwell();resetAttacker();resetPmkid()}
 
-/* smooth dwell */
 function startDwell(ms){const f=$('dwellfill');$('dwellbar').classList.add('on');f.style.transition='none';f.style.width='0';void f.offsetWidth;f.style.transition='width '+(ms*speedMul)+'ms linear';f.style.width='100%'}
 function endDwell(){const f=$('dwellfill');$('dwellbar').classList.remove('on');f.style.transition='none';f.style.width='0'}
 
 /* attacker */
 function captureHandshake(){if(captured||!S)return;captured=true;
-  $('hashline').textContent="WPA*02*"+S.client.mic+"*"+S.AAh+"*"+S.SAh+"*"+strHex(S.ssid)+"*"+S.AN+"*"+toHex(EAPOL)+"*00";
+  $('hashline').textContent="WPA*02*"+S.client.mic+"*"+S.AAh+"*"+S.SAh+"*"+strHex(S.ssid)+"*"+S.AN+"*"+S.client.frame+"*00";
   $('atkstatus').textContent="handshake captured ✓";$('atkstatus').classList.add('got');
   $('crackBtn').disabled=false;termClear();termLine("$ hcxpcapngtool captured.pcapng  →  hash.hc22000","cmd");
   termLine("[*] 1 WPA2 handshake for ESSID \""+S.ssid+"\"","info");termLine("[*] ready — load a wordlist and start","info")}
@@ -542,7 +593,9 @@ function resetAttacker(){captured=false;cracking=false;crackId++;
   $('crackres').className="crackres";termClear();termLine("$ waiting for a captured handshake…","try")}
 function termClear(){$('term').innerHTML=""}
 function termLine(txt,cls){const t=$('term');const s=document.createElement('div');if(cls)s.className=cls;s.textContent=txt;t.appendChild(s);while(t.children.length>400)t.removeChild(t.firstChild);t.scrollTop=t.scrollHeight}
-async function tryWord(w){const pmk=await pbkdf2(w,S.ssid,4096,256);const ptk=await prf(pmk,L,S.data,384);return toHex((await hmac(ptk.slice(0,16),EAPOL)).slice(0,16))===S.client.mic}
+async function tryWord(w){const pmk=await pbkdf2(w,S.ssid,4096,256);const ptk=await prf(pmk,L,S.data,384);
+  const zeroed=buildEapol(S.SNb,0x010a,new Uint8Array(16));
+  return toHex((await hmac(ptk.slice(0,16),zeroed)).slice(0,16))===S.client.mic}
 async function crack(){if(cracking){cracking=false;return}
   const words=[...new Set($('wordlist').value.split(/[\r\n]+/).map(w=>w.trim()).filter(Boolean))];if(!words.length)return;
   cracking=true;const my=++crackId;$('crackBtn').textContent="■ Stop";$('crackres').className="crackres";
@@ -553,7 +606,7 @@ async function crack(){if(cracking){cracking=false;return}
     $('cTried').textContent=n;$('cRate').textContent=rate.toLocaleString();$('cTime').textContent=el.toFixed(1)+"s";$('crackfill').style.width=(n/words.length*100)+'%';measuredRate=rate;
     if(ok){found=w;termLine("[+] "+w+"   ✓  KEY FOUND","found");break}else termLine("[-] "+w+"   ✗","miss")}
   const el=((performance.now()-t0)/1000).toFixed(1);cracking=false;$('crackBtn').textContent="▶ Start cracking";if(my!==crackId)return;
-  const res=$('crackres');if(found){res.className="crackres ok show";res.innerHTML="🔓 Cracked: <span style='font-family:monospace'>"+found+"</span><div class='small'>Found in "+n+" guesses · "+el+"s. The whole network is now open to the attacker.</div>"}
+  const res=$('crackres');if(found){res.className="crackres ok show";res.innerHTML="🔓 Cracked: <span style='font-family:monospace'>"+found+"</span><div class='small'>Found in "+n+" guesses · "+el+"s. The attacker can now join the network with this password.</div>"}
   else{termLine("[!] exhausted — password not in wordlist","info");res.className="crackres no show";res.innerHTML="🔒 Not cracked<div class='small'>The real password wasn't in the list. A long, random password simply isn't in any wordlist — that's the whole defense.</div>"}
   if($('eRate').value==="150"){updateEst();pwStrength()}}
 
@@ -595,9 +648,9 @@ async function crackPmkid(){if(pmCracking){pmCracking=false;return}if(!pmkCaptur
     if(ok){found=w;pmTerm("[+] "+w+"   ✓  KEY FOUND","found");break}else pmTerm("[-] "+w+"   ✗","miss")}
   const el=((performance.now()-t0)/1000).toFixed(1);pmCracking=false;$('pmCrackBtn').textContent="▶ Crack the PMKID";if(my!==pmId)return;
   const r=$('pmRes');if(found){r.className="crackres ok show";r.innerHTML="🔓 Cracked via PMKID: <span style='font-family:monospace'>"+found+"</span><div class='small'>Found in "+n+" guesses · "+el+"s — and no device ever had to connect.</div>"}
-  else{pmTerm("[!] exhausted — not in wordlist","info");r.className="crackres no show";r.innerHTML="🔒 Not cracked<div class='small'>PMKID only speeds up the capture — a strong password still can't be guessed.</div>"}}
+  else{pmTerm("[!] exhausted — not in wordlist","info");r.className="crackres no show";r.innerHTML="🔒 Not cracked<div class='small'>PMKID only eases capture — a strong password still can't be guessed.</div>"}}
 
-/* estimator + strength */
+/* estimator + realistic strength */
 function fmtTime(sec){if(sec<1)return"< 1 second";const u=[["second",60],["minute",60],["hour",24],["day",365],["year",0]];let v=sec,i=0;
   while(i<u.length-1&&v>=u[i][1]){v/=u[i][1];i++}
   if(u[i][0]==="year"&&v>=1e3){if(v>=1e6)return v.toExponential(1).replace("e+","e")+" years";return Math.round(v).toLocaleString()+" years"}
@@ -607,14 +660,35 @@ function rateNow(){let r=parseInt($('eRate').value);return $('eRate').value==="1
 function updateEst(){const len=Math.max(1,Math.min(20,parseInt($('eLen').value)||1));const cs=parseInt($('eSet').value);
   const combos=Math.pow(cs,len),sec=combos/2/rateNow();
   $('eTime').textContent=fmtTime(sec);$('eKs').textContent=fmtBig(combos)+" combinations  ·  @ "+rateNow().toLocaleString()+" guesses/s"}
-function pwStrength(){const p=$('pwTest').value,info=$('pwInfo'),bar=$('pwBar');
-  if(!p){$('pwTime').textContent="—";info.textContent="type above to test";bar.style.width="0";return}
+
+const COMMON=new Set("password 123456 123456789 12345678 12345 1234567 qwerty abc123 111111 password1 iloveyou admin welcome monkey login princess sunshine letmein football dragon shadow master qwerty123 cricket cricket123 india india123 rahul krishna hanuman ganesh sairam saibaba om123 chennai mumbai".split(" "));
+const WORDS=new Set("password admin welcome dragon monkey shadow master login princess sunshine football cricket india love god king queen summer winter mango tiger lion hello world computer secret qwerty rahul krishna ganesh hanuman sairam chennai mumbai delhi india football coffee".split(" "));
+function realisticGuesses(p){
+  if(!p)return null;const lp=p.toLowerCase();
+  const leet={'@':'a','4':'a','3':'e','1':'i','!':'i','0':'o','$':'s','5':'s','7':'t'};
+  const norm=lp.replace(/[@4310!$57]/g,c=>leet[c]||c);
+  if(COMMON.has(lp)||COMMON.has(norm))return 300;
+  const m=lp.match(/^([a-z]+)([^a-z]*)$/);
+  if(m&&(WORDS.has(m[1])||COMMON.has(m[1])))return Math.min(1e4*Math.pow(10,Math.min(m[2].length,4)),1e8);
+  const mn=norm.match(/^([a-z]+)([^a-z]*)$/);
+  if(mn&&(WORDS.has(mn[1])||COMMON.has(mn[1])))return 5e5;
+  if(/^\d+$/.test(p))return Math.min(Math.pow(10,p.length),1e8);
+  if(/^[a-z]+$/.test(lp)&&lp.length<=10&&WORDS.has(lp))return 1e4;
+  return null;
+}
+function pwStrength(){const p=$('pwTest').value,bar=$('pwBar'),gap=$('pwGap');
+  if(!p){$('pwBF').textContent="—";$('pwRL').textContent="—";bar.style.width="0";gap.textContent="Type a password to see the gap — human passwords die to dictionaries no matter how long they are.";return}
   let cs=0;if(/[a-z]/.test(p))cs+=26;if(/[A-Z]/.test(p))cs+=26;if(/[0-9]/.test(p))cs+=10;if(/[^A-Za-z0-9]/.test(p))cs+=33;
-  const combos=Math.pow(cs,p.length),sec=combos/2/rateNow();
-  $('pwTime').textContent=fmtTime(sec);
-  info.textContent=p.length+" chars · "+cs+"-char set · "+fmtBig(combos)+" combos @ "+rateNow().toLocaleString()+"/s";
-  const score=Math.min(1,Math.log10(combos+1)/22);bar.style.width=(score*100)+"%";
-  bar.style.background=sec<3600?"var(--bad)":(sec<31536000*100?"var(--msg)":"var(--ok)")}
+  const combos=Math.pow(cs,p.length),bfSec=combos/2/rateNow();
+  $('pwBF').textContent=fmtTime(bfSec);
+  const rg=realisticGuesses(p);
+  let rlSec,rlTxt;
+  if(rg!==null){rlSec=rg/rateNow();$('pwRL').textContent=fmtTime(rlSec);
+    gap.innerHTML="<b>This is a dictionary-shaped password.</b> Brute-force math says "+fmtTime(bfSec)+", but a wordlist cracks it in about <b>"+fmtTime(rlSec)+"</b>. That gap is the lesson — length alone doesn't help if the password is guessable.";}
+  else{rlSec=bfSec;$('pwRL').textContent="≈ brute force";
+    gap.innerHTML="<b>No obvious dictionary shortcut.</b> A random-looking password has no wordlist entry, so the attacker is stuck with brute force (~"+fmtTime(bfSec)+"). <b>This is what a strong Wi-Fi password looks like.</b>";}
+  const score=Math.min(1,Math.log10(Math.min(combos,rg!==null?rg:combos)+1)/20);bar.style.width=(score*100)+"%";
+  bar.style.background=rlSec<3600?"var(--bad)":(rlSec<31536000*100?"var(--msg)":"var(--ok)")}
 
 /* buttons / flow */
 function setButtons(){const atEnd=step>=6;$('backBtn').disabled=playing||step<=0;$('nextBtn').disabled=playing||atEnd;
@@ -636,14 +710,15 @@ $('nextBtn').onclick=gotoNext;$('backBtn').onclick=gotoBack;$('playBtn').onclick
 $('resetBtn').onclick=()=>{if(playing)return;token();step=0;resetVisual();renderText(0);setFinal(0);setButtons();$('stage').scrollIntoView({behavior:'smooth'})};
 $('speed').onclick=e=>{const b=e.target.closest('button');if(!b)return;speedMul=parseFloat(b.dataset.s);[...$('speed').children].forEach(x=>x.classList.toggle('on',x===b))};
 $('crackBtn').onclick=crack;
-$('bruteBtn').onclick=()=>{if(!captured||cracking)return;const ch='abcdefghijklmnopqrstuvwxyz0123456789';let s='';for(let i=0;i<4;i++)s+=ch[Math.random()*ch.length|0];
-  $('wordlist').value+="\n"+s;termLine("[*] added a random 4-char password to the list — now it's findable by brute force","info")};
+$('bruteBtn').onclick=()=>{if(!captured||cracking)return;const ch='abcdefghijklmnopqrstuvwxyz0123456789!@#$';let s='';for(let i=0;i<8;i++)s+=ch[Math.random()*ch.length|0];
+  const lines=$('wordlist').value.split(/\n/);lines.splice(Math.min(2,lines.length),0,s);$('wordlist').value=lines.join("\n");
+  termLine("[*] inserted a random 8-char password near the TOP of the list — change the client password to it, recompute, and crack to see brute force fail fast","info")};
 $('copyHash').onclick=()=>{navigator.clipboard?.writeText($('hashline').textContent).then(()=>{$('copyHash').textContent="Copied ✓";setTimeout(()=>$('copyHash').textContent="Copy",1500)}).catch(()=>{})};
 $('pmRunBtn').onclick=runPmkid;$('pmCrackBtn').onclick=crackPmkid;
 $('pmCopy').onclick=()=>{navigator.clipboard?.writeText($('pm-hash').textContent).then(()=>{$('pmCopy').textContent="Copied ✓";setTimeout(()=>$('pmCopy').textContent="Copy",1500)}).catch(()=>{})};
 ['eLen','eSet','eRate'].forEach(id=>$(id).addEventListener('input',()=>{updateEst();pwStrength()}));
 $('pwTest').addEventListener('input',pwStrength);
-genNonces();
+genNonces();pskCheck();
 </script>
 </body>
 </html>
