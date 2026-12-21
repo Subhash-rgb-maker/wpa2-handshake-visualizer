@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>WPA2 Handshake Visualizer</title>
+<meta name="claude:search" content="An interactive, animated educational web app that visualizes the WPA2 Wi-Fi 4-way handshake and offline password cracking, step by step, in dark or light theme. Router, client and attacker sides with real in-browser cryptography (PBKDF2, PRF, HMAC-SHA1) computing PMK, PTK, KCK and MIC. Includes a smooth auto-play narration, the attacker capturing the handshake, a real dictionary crack with hashcat-format output and live guesses-per-second, a PMKID clientless attack, a live password-strength meter, the real tools used at each step (aircrack-ng, hashcat, hcxdumptool), and a glossary. A learning tool for Wi-Fi WPA2 authentication and handshake cracking.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{
+  --bg:#070b14;--panel:#101827;--panel2:#162134;--border:#223049;--border2:#33436a;
+  --text:#eaf0fb;--muted:#8ea0bf;--dim:#56648a;--bggrad:#0e1830;
+  --router:#4b8dff;--routerglow:rgba(75,141,255,.55);--client:#19d3c5;--clientglow:rgba(25,211,197,.5);
+  --msg:#ffb020;--msgglow:rgba(255,176,32,.6);--ok:#2fe07f;--okglow:rgba(47,224,127,.6);
+  --bad:#ff5a5a;--badglow:rgba(255,90,90,.6);--atk:#ff4d6d;--atkglow:rgba(255,77,109,.55);--pmk:#8b7dff;
+  --slot:#0b1324;--slotv:#d7e6ff;--chip:#162134;--chipt:#bcd4ff;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+[data-theme="light"]{
+  --bg:#eef2f8;--panel:#ffffff;--panel2:#f2f6fc;--border:#dce3ee;--border2:#c6d0e0;
+  --text:#121a2a;--muted:#546484;--dim:#8a99b2;--bggrad:#e6eefc;
+  --slot:#f2f6fc;--slotv:#28406b;--chip:#eef3fb;--chipt:#2f5699;
+  --routerglow:rgba(75,141,255,.35);--clientglow:rgba(25,211,197,.3);--msgglow:rgba(255,160,0,.35);--okglow:rgba(30,170,90,.35);--badglow:rgba(230,70,70,.3);--atkglow:rgba(214,48,85,.3);
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:radial-gradient(1200px 500px at 50% -10%,var(--bggrad) 0%,var(--bg) 60%);color:var(--text);font-family:var(--sans);line-height:1.6;transition:background .3s,color .3s}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.wrap{max-width:980px;margin:0 auto;padding:20px 16px 70px}
+.top{display:flex;align-items:flex-start;gap:12px}
+h1{font-size:23px;font-weight:700;margin:0 0 4px;letter-spacing:-.4px}
+.sub{color:var(--muted);font-size:14px;margin:0 0 20px}
+.themebtn{margin-left:auto;flex:none;width:42px;height:42px;border-radius:12px;background:var(--panel);border:1px solid var(--border2);font-size:19px;cursor:pointer;line-height:1}
+.themebtn:hover{filter:brightness(1.15)}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:16px}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ctl{display:flex;flex-direction:column;gap:5px}
+.ctl.full{grid-column:1/-1}
+label{font-size:12px;color:var(--muted);font-weight:500}
+input,textarea,select{background:var(--panel);border:1px solid var(--border2);border-radius:9px;color:var(--text);padding:9px 11px;font-size:13px;width:100%;font-family:var(--mono)}
+select{font-family:var(--sans)}
+[data-theme="dark"] input,[data-theme="dark"] textarea,[data-theme="dark"] select{background:#0a1120}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--router);box-shadow:0 0 0 3px rgba(75,141,255,.22)}
+.btnrow{display:flex;gap:10px;flex-wrap:wrap;margin-top:4px}
+button{border:none;border-radius:10px;padding:10px 16px;font-size:14px;font-weight:600;cursor:pointer;font-family:var(--sans);transition:transform .1s,filter .15s,opacity .15s,box-shadow .2s}
+button:active{transform:translateY(1px)}
+button:disabled{opacity:.35;cursor:not-allowed}
+.b-primary{background:linear-gradient(135deg,#4b8dff,#2f6ad8);color:#fff;box-shadow:0 4px 18px rgba(75,141,255,.3)}
+.b-primary:hover:not(:disabled){filter:brightness(1.1)}
+.b-play{background:linear-gradient(135deg,#ffb020,#ff8f1f);color:#241603;box-shadow:0 4px 20px rgba(255,176,32,.35);font-weight:700}
+.b-play:hover:not(:disabled){filter:brightness(1.08)}
+.b-atk{background:linear-gradient(135deg,#ff4d6d,#d63055);color:#fff;box-shadow:0 4px 18px rgba(255,77,109,.3)}
+.b-atk:hover:not(:disabled){filter:brightness(1.1)}
+.b-ghost{background:var(--panel2);color:var(--text);border:1px solid var(--border2)}
+.b-ghost:hover:not(:disabled){filter:brightness(1.3)}
+.nonce-row{grid-column:1/-1;display:none;gap:12px;grid-template-columns:1fr 1fr}
+.nonce-row.show{display:grid}
+
+.stage{margin:22px 0 6px}
+.channel{position:relative;height:98px;margin-bottom:12px}
+.node{position:absolute;width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;letter-spacing:.5px;z-index:3;transition:box-shadow .3s}
+.node.r{left:7%;top:4px;background:#11213f;border:1.5px solid var(--router);color:#bcd4ff}
+.node.c{right:7%;top:4px;background:#0c2a28;border:1.5px solid var(--client);color:#a6f4ec}
+.node.atk{left:50%;top:56px;transform:translateX(-50%);width:auto;height:34px;padding:0 14px;border-radius:18px;background:#2a0f16;border:1.5px solid var(--atk);color:#ffb3c2;font-size:11px}
+.node.atk.capturing{box-shadow:0 0 24px 3px var(--atkglow);animation:atkp 1s ease-out}
+@keyframes atkp{0%{box-shadow:0 0 0 0 var(--atkglow)}100%{box-shadow:0 0 0 20px rgba(255,77,109,0)}}
+.node::after{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none}
+.node.r.tx::after{animation:ring .9s ease-out}
+.node.c.tx::after{animation:ringC .9s ease-out}
+.node.hit{box-shadow:0 0 22px 4px var(--msgglow)}
+@keyframes ring{0%{box-shadow:0 0 0 0 var(--routerglow)}100%{box-shadow:0 0 0 30px rgba(75,141,255,0)}}
+@keyframes ringC{0%{box-shadow:0 0 0 0 var(--clientglow)}100%{box-shadow:0 0 0 30px rgba(25,211,197,0)}}
+.beam{position:absolute;top:27px;left:13%;right:13%;height:2px;transform:translateY(-50%);background:linear-gradient(90deg,transparent,var(--border2),transparent);opacity:.5;transition:opacity .3s}
+.beam.on{opacity:1;background:linear-gradient(90deg,transparent,var(--msg),transparent);box-shadow:0 0 14px var(--msgglow)}
+.atklink{position:absolute;left:50%;top:28px;height:28px;border-left:2px dashed #3a2436;transform:translateX(-50%);opacity:.35;transition:opacity .3s}
+.atklink.on{opacity:1;border-color:var(--atk);box-shadow:0 0 10px var(--atkglow)}
+.packet{position:absolute;top:27px;left:13%;transform:translate(-50%,-50%);display:none;align-items:center;gap:6px;background:linear-gradient(135deg,#3a2a06,#4a3408);border:1.5px solid var(--msg);color:#ffd98a;font-size:12px;font-weight:700;padding:6px 13px;border-radius:22px;white-space:nowrap;font-family:var(--mono);box-shadow:0 0 22px var(--msgglow);z-index:4}
+.packet.fly{transition:left 1.25s cubic-bezier(.45,.02,.25,1)}
+.packet .pk{width:6px;height:6px;border-radius:50%;background:var(--msg);box-shadow:0 0 8px var(--msg);animation:blink .6s infinite}
+.atkpacket{position:absolute;left:50%;top:27px;transform:translateX(-50%);width:12px;height:12px;border-radius:50%;background:var(--atk);box-shadow:0 0 12px var(--atkglow);display:none;z-index:4;transition:top .5s ease-in}
+@keyframes blink{50%{opacity:.3}}
+
+.panels{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:14px;min-height:252px;transition:box-shadow .35s,border-color .35s}
+.panel.router{border-top:3px solid var(--router)}
+.panel.client{border-top:3px solid var(--client)}
+.panel.router.active{box-shadow:0 0 0 1px var(--router),0 0 34px -6px var(--routerglow)}
+.panel.client.active{box-shadow:0 0 0 1px var(--client),0 0 34px -6px var(--clientglow)}
+.panel.router.computing{animation:compR 1s ease-in-out infinite}
+.panel.client.computing{animation:compC 1s ease-in-out infinite}
+@keyframes compR{50%{box-shadow:0 0 0 1px var(--router),0 0 42px -2px var(--routerglow)}}
+@keyframes compC{50%{box-shadow:0 0 0 1px var(--client),0 0 42px -2px var(--clientglow)}}
+.ptitle{display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px;margin-bottom:12px}
+.dot{width:9px;height:9px;border-radius:50%}
+.router .dot{background:var(--router);box-shadow:0 0 8px var(--router)}
+.client .dot{background:var(--client);box-shadow:0 0 8px var(--client)}
+.ptitle .role{color:var(--muted);font-size:11px;font-weight:400;margin-left:auto;text-align:right}
+.slot{opacity:0;transform:translateY(8px) scale(.98);transition:opacity .4s,transform .4s;background:var(--slot);border:1px solid var(--border);border-radius:10px;padding:7px 10px;margin-bottom:7px}
+.slot.show{opacity:1;transform:none}
+.slot.flash{animation:flash .7s ease-out}
+@keyframes flash{0%{box-shadow:0 0 0 2px var(--msg)}100%{box-shadow:0 0 0 0 transparent}}
+.slot .k{font-size:10.5px;color:var(--muted);font-weight:600;letter-spacing:.3px;display:flex;justify-content:space-between;gap:6px}
+.slot .v{font-family:var(--mono);font-size:10.5px;color:var(--slotv);word-break:break-all;margin-top:3px;line-height:1.5;min-height:14px}
+.tag{font-size:9.5px;padding:1px 6px;border-radius:20px;font-weight:700;white-space:nowrap}
+.tag.key{background:#3a2a06;color:var(--msg)}
+.tag.rnd{background:#152a1f;color:#7fe3b0}
+[data-theme="light"] .tag.key{background:#fde6c6;color:#8a5a00}
+[data-theme="light"] .tag.rnd{background:#e2f6ec;color:#1b7a4f}
+.slot.mic .v{color:#ffe3a6}
+[data-theme="light"] .slot.mic .v{color:#9a6b00}
+.slot.ok{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok),0 0 20px -4px var(--okglow)}
+.slot.ok .v{color:#a9f7cc}
+[data-theme="light"] .slot.ok .v{color:#157a45}
+.slot.bad{border-color:var(--bad);box-shadow:0 0 0 1px var(--bad),0 0 20px -4px var(--badglow)}
+.slot.bad .v{color:#ffbaba}
+[data-theme="light"] .slot.bad .v{color:#c23030}
+.slot.comparing{transform:scale(1.04)}
+.slot.shake{animation:shake .5s}
+@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-7px)}40%{transform:translateX(7px)}60%{transform:translateX(-5px)}80%{transform:translateX(5px)}}
+.slot.okpulse{animation:okp 1s ease-out}
+@keyframes okp{0%{box-shadow:0 0 0 0 var(--okglow)}100%{box-shadow:0 0 0 18px rgba(47,224,127,0)}}
+
+.progress{display:flex;gap:7px;justify-content:center;margin:16px 0 6px}
+.pdot{width:9px;height:9px;border-radius:50%;background:var(--border2);transition:background .3s,transform .3s}
+.pdot.on{background:var(--msg);transform:scale(1.35);box-shadow:0 0 10px var(--msgglow)}
+.pdot.done{background:var(--ok)}
+.playbar{height:4px;background:var(--border);border-radius:4px;overflow:hidden;margin:0 auto 6px;max-width:420px}
+.playfill{height:100%;width:0;background:linear-gradient(90deg,var(--msg),#ff8f1f);transition:width .5s cubic-bezier(.4,0,.2,1)}
+.dwellbar{height:3px;background:var(--border);border-radius:3px;max-width:300px;margin:0 auto 10px;overflow:hidden;opacity:0;transition:opacity .25s}
+.dwellbar.on{opacity:.9}
+#dwellfill{height:100%;width:0;background:linear-gradient(90deg,var(--msg),var(--client))}
+
+.detail{margin-top:10px;background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:16px;min-height:150px;transition:opacity .25s}
+.detail.fade{opacity:0}
+.dhead{display:flex;align-items:center;gap:8px;margin-bottom:3px}
+.dstep{font-size:11px;color:var(--msg);font-weight:700;letter-spacing:.8px;text-transform:uppercase}
+.live{display:none;align-items:center;gap:5px;font-size:10px;font-weight:700;color:#241603;background:var(--msg);padding:1px 8px;border-radius:20px;letter-spacing:.5px}
+.live.on{display:inline-flex}
+.live .ld{width:6px;height:6px;border-radius:50%;background:#241603;animation:blink .8s infinite}
+.dtitle{font-size:18px;font-weight:700;margin:2px 0 10px}
+.formula{background:#060a12;border:1px solid var(--border2);border-left:3px solid var(--msg);border-radius:8px;padding:10px 12px;font-family:var(--mono);font-size:12.5px;color:#ffd890;white-space:pre-wrap;margin:0 0 11px;word-break:break-word}
+.dval{background:var(--panel2);border-radius:8px;padding:8px 10px;margin:0 0 8px}
+.dval .vk{font-size:11px;color:var(--muted);font-weight:600}
+.dval .vv{font-family:var(--mono);font-size:12px;word-break:break-all;color:#cfe0ff;margin-top:2px}
+[data-theme="light"] .dval .vv{color:#294573}
+.dexplain{font-size:15px;color:var(--text)}
+.dexplain b{color:var(--text);font-weight:700}
+.toolrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:12px;font-size:12px;color:var(--muted)}
+.toolrow.muted{font-style:italic}
+.toolrow code,.toolchip{background:var(--chip);border:1px solid var(--border2);border-radius:6px;padding:2px 8px;font-family:var(--mono);font-size:11.5px;color:var(--chipt)}
+.nav{display:flex;gap:9px;justify-content:center;align-items:center;margin-top:14px;flex-wrap:wrap}
+.speed{display:inline-flex;border:1px solid var(--border2);border-radius:9px;overflow:hidden}
+.speed button{border-radius:0;padding:8px 12px;background:var(--panel2);font-size:12px;font-weight:600;color:var(--muted)}
+.speed button.on{background:var(--msg);color:#241603}
+.banner{margin-top:16px;border-radius:16px;padding:20px;text-align:center;font-size:19px;font-weight:700;display:none}
+.banner.show{display:block;animation:rise .55s cubic-bezier(.2,.8,.2,1)}
+.banner.ok{background:linear-gradient(135deg,#0e3321,#0a2318);border:1px solid var(--ok);color:#9ff7c6;box-shadow:0 0 40px -8px var(--okglow)}
+.banner.bad{background:linear-gradient(135deg,#3a1414,#241010);border:1px solid var(--bad);color:#ffb3b3;box-shadow:0 0 40px -8px var(--badglow)}
+.banner .small{font-size:13px;font-weight:400;color:var(--muted);margin-top:6px}
+@keyframes rise{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
+
+.atkcard{margin-top:26px;border:1px solid #3a2130;border-radius:16px;background:linear-gradient(180deg,#140b12,#0c0810);padding:18px}
+[data-theme="light"] .atkcard{background:linear-gradient(180deg,#fdf3f6,#fbedf1);border-color:#f0ccd8}
+.pmkcard{margin-top:26px;border:1px solid #2e2a52;border-radius:16px;background:linear-gradient(180deg,#0f0d1e,#0a0912);padding:18px}
+[data-theme="light"] .pmkcard{background:linear-gradient(180deg,#f5f3fc,#efecfb);border-color:#dcd7f2}
+.pmkrbox{background:#141033;border:1px solid #2e2a52}
+[data-theme="light"] .pmkrbox{background:#eeeafb;border:1px solid #dcd7f2}
+.atkhead{display:flex;align-items:center;gap:9px;font-size:17px;font-weight:700}
+.atkhead .rd{width:11px;height:11px;border-radius:50%;background:var(--atk);box-shadow:0 0 10px var(--atkglow)}
+.atkhead .st{margin-left:auto;font-size:11px;font-weight:700;color:#ff9fb0;background:#2a0f16;border:1px solid #4a1f2d;padding:3px 10px;border-radius:20px}
+[data-theme="light"] .atkhead .st{color:#c23058;background:#fde6ec;border-color:#f3c0cf}
+.atkhead .st.got{color:#9ff7c6;background:#0e3321;border-color:#1c5a38}
+[data-theme="light"] .atkhead .st.got{color:#157a45;background:#e6f7ee;border-color:#bce3cd}
+.atkintro{color:var(--muted);font-size:13.5px;margin:8px 0 14px}
+.haverow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.havebox{border-radius:10px;padding:10px 12px;font-size:12px}
+.havebox.has{background:#0e2318;border:1px solid #1c5a38}
+.havebox.no{background:#241012;border:1px solid #4a1f2d}
+[data-theme="light"] .havebox.has{background:#eaf7ef;border-color:#bce3cd}
+[data-theme="light"] .havebox.no{background:#fdECEC;border-color:#f3c7c7}
+.havebox h4{margin:0 0 6px;font-size:11px;letter-spacing:.4px;text-transform:uppercase}
+.havebox.has h4{color:#7fe3b0}.havebox.no h4{color:#ff9fb0}
+[data-theme="light"] .havebox.has h4{color:#1b7a4f}[data-theme="light"] .havebox.no h4{color:#c23058}
+.havebox ul{margin:0;padding-left:16px;color:var(--text)}.havebox li{margin:2px 0}
+.hashwrap{margin-bottom:14px}
+.hashlbl{font-size:11px;color:var(--muted);font-weight:600;display:flex;justify-content:space-between;align-items:center;margin-bottom:5px}
+.hashlbl button{padding:4px 10px;font-size:11px;background:var(--panel2);border:1px solid var(--border2);color:var(--muted)}
+.hashline{background:#05070c;border:1px solid var(--border2);border-radius:8px;padding:9px 11px;font-family:var(--mono);font-size:11px;color:#8be0ff;word-break:break-all;line-height:1.5}
+.sectlbl{font-size:12px;color:var(--muted);font-weight:600;margin:0 0 6px}
+.term{background:#05070c;border:1px solid #2a1a24;border-radius:10px;padding:12px;font-family:var(--mono);font-size:12px;line-height:1.55;height:210px;overflow-y:auto;color:#8ff0bf;white-space:pre-wrap;word-break:break-all}
+.term .cmd{color:#7fd0ff}.term .try{color:#9aa7c0}.term .found{color:#4dffa0;font-weight:700}.term .miss{color:#ff8a8a}.term .info{color:#ffd890}
+.crackstats{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:10px 0 6px}
+.crackstats b{color:var(--text);font-family:var(--mono)}
+.crackbar{height:5px;background:var(--border);border-radius:5px;overflow:hidden;margin-bottom:12px}
+.crackfill{height:100%;width:0;background:linear-gradient(90deg,var(--atk),#ff8f1f);transition:width .15s linear}
+.crackres{display:none;border-radius:10px;padding:14px;text-align:center;font-weight:700;font-size:16px;margin-top:4px}
+.crackres.show{display:block;animation:rise .5s}
+.crackres.ok{background:linear-gradient(135deg,#0e3321,#0a2318);border:1px solid var(--ok);color:#9ff7c6}
+.crackres.no{background:linear-gradient(135deg,#241010,#1a0c0c);border:1px solid var(--bad);color:#ffb3b3}
+.crackres .small{font-size:12.5px;font-weight:400;color:var(--muted);margin-top:5px}
+.est{margin-top:18px;border-top:1px solid var(--border);padding-top:14px}
+.estgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:12px}
+.estout{background:#05070c;border:1px solid var(--border2);border-radius:10px;padding:12px 14px}
+[data-theme="light"] .estout{background:#fff}
+.estout .big{font-size:20px;font-weight:700;color:#ffd890;font-family:var(--mono)}
+[data-theme="light"] .estout .big{color:#b06a00}
+.estout .lbl{font-size:11px;color:var(--muted)}
+.estout .ks{font-size:12px;color:var(--muted);margin-top:4px;font-family:var(--mono)}
+.pwbar{height:7px;background:var(--border);border-radius:7px;overflow:hidden;margin-top:9px}
+#pwBar{height:100%;width:0;background:var(--bad);transition:width .25s,background .25s}
+.glossary{margin-top:24px;border:1px solid var(--border);border-radius:14px;background:var(--panel);overflow:hidden}
+.glossary summary{cursor:pointer;padding:14px 16px;font-weight:700;font-size:15px;list-style:none;user-select:none}
+.glossary summary::-webkit-details-marker{display:none}
+.glossary summary::before{content:"▸ ";color:var(--msg)}
+.glossary[open] summary::before{content:"▾ "}
+.glossary[open] summary{border-bottom:1px solid var(--border)}
+.gterms{padding:14px 16px;display:grid;grid-template-columns:1fr 1fr;gap:10px 20px;font-size:13.5px;color:var(--muted)}
+.gterms b{color:var(--text)}
+.hint{text-align:center;color:var(--dim);font-size:12px;margin-top:18px}
+@media(max-width:560px){.controls,.estgrid,.haverow,.gterms{grid-template-columns:1fr}.nonce-row.show{grid-template-columns:1fr}.node{width:40px;height:40px}.slot .v,.slot .k{font-size:10px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div><h1>WPA2 4-way handshake visualizer</h1>
+    <p class="sub">Watch the real math behind the 2 seconds of "Connecting…" — then watch an attacker try to crack it.</p></div>
+    <button class="themebtn" id="themeBtn" title="Switch light / dark">🌙</button>
+  </div>
+
+  <div class="card">
+    <div class="controls">
+      <div class="ctl full"><label>Network name (SSID)</label><input id="ssid" value="satyakumar"></div>
+      <div class="ctl"><label>Router's real password</label><input id="rpass" value="cricket123"></div>
+      <div class="ctl"><label>Password you type (client)</label><input id="cpass" value="cricket123"></div>
+      <div class="ctl"><label>Router MAC (AA)</label><input id="rmac" value="fc:7a:58:4e:58:aa"></div>
+      <div class="ctl"><label>Client MAC (SA)</label><input id="cmac" value="d0:2a:4f:9a:0a:29"></div>
+      <div class="nonce-row" id="nonceRow">
+        <div class="ctl"><label>ANonce (router random)</label><input id="anonce" readonly></div>
+        <div class="ctl"><label>SNonce (client random)</label><input id="snonce" readonly></div>
+      </div>
+      <div class="ctl full"><div class="btnrow">
+        <button class="b-ghost" id="genBtn">↻ Generate nonces</button>
+        <button class="b-primary" id="startBtn">Set up handshake →</button>
+      </div></div>
+    </div>
+  </div>
+
+  <div class="stage" id="stage" style="display:none">
+    <div class="channel">
+      <div class="node r" id="node-r">AP</div>
+      <div class="beam" id="beam"></div>
+      <div class="atklink" id="atklink"></div>
+      <div class="packet" id="packet"><span class="pk"></span><span id="pktlabel"></span></div>
+      <div class="atkpacket" id="atkpacket"></div>
+      <div class="node c" id="node-c">STA</div>
+      <div class="node atk" id="node-atk">🎯 Attacker</div>
+    </div>
+
+    <div class="panels">
+      <div class="panel router" id="panel-r">
+        <div class="ptitle"><span class="dot"></span>Router (AP)<span class="role">uses its<br>real password</span></div>
+        <div class="slot" id="r-pmk"><div class="k"><span>PMK</span></div><div class="v"></div></div>
+        <div class="slot" id="r-anonce"><div class="k"><span>ANonce</span><span class="tag rnd">random</span></div><div class="v"></div></div>
+        <div class="slot" id="r-ptk"><div class="k"><span>PTK</span></div><div class="v"></div></div>
+        <div class="slot" id="r-kck"><div class="k"><span>KCK</span><span class="tag key">signs</span></div><div class="v"></div></div>
+        <div class="slot mic" id="r-mic"><div class="k"><span>MIC it expects</span></div><div class="v"></div></div>
+      </div>
+      <div class="panel client" id="panel-c">
+        <div class="ptitle"><span class="dot"></span>Client (phone)<span class="role">uses the<br>typed password</span></div>
+        <div class="slot" id="c-pmk"><div class="k"><span>PMK</span></div><div class="v"></div></div>
+        <div class="slot" id="c-snonce"><div class="k"><span>SNonce</span><span class="tag rnd">random</span></div><div class="v"></div></div>
+        <div class="slot" id="c-ptk"><div class="k"><span>PTK</span></div><div class="v"></div></div>
+        <div class="slot" id="c-kck"><div class="k"><span>KCK</span><span class="tag key">signs</span></div><div class="v"></div></div>
+        <div class="slot mic" id="c-mic"><div class="k"><span>MIC it sends</span></div><div class="v"></div></div>
+      </div>
+    </div>
+
+    <div class="playbar"><div class="playfill" id="playfill"></div></div>
+    <div class="dwellbar" id="dwellbar"><div id="dwellfill"></div></div>
+    <div class="progress" id="progress"></div>
+
+    <div class="detail" id="detail">
+      <div class="dhead"><span class="dstep" id="dstep"></span><span class="live" id="live"><span class="ld"></span>PLAYING</span></div>
+      <div class="dtitle" id="dtitle"></div>
+      <div class="formula" id="dformula"></div>
+      <div id="dvals"></div>
+      <div class="dexplain" id="dexplain"></div>
+      <div class="toolrow" id="dtools"></div>
+    </div>
+
+    <div class="nav">
+      <button class="b-play" id="playBtn">▶ Play full handshake</button>
+      <div class="speed" id="speed"><button data-s="1.7">Slow</button><button data-s="1" class="on">Normal</button><button data-s="0.6">Fast</button></div>
+      <button class="b-ghost" id="backBtn">← Back</button>
+      <button class="b-ghost" id="nextBtn">Next step →</button>
+      <button class="b-ghost" id="resetBtn">⟲ Restart</button>
+    </div>
+
+    <div class="banner" id="banner"></div>
+
+    <!-- ATTACKER -->
+    <div class="atkcard" id="atkcard">
+      <div class="atkhead"><span class="rd"></span>Attacker — offline crack<span class="st" id="atkstatus">waiting to capture…</span></div>
+      <p class="atkintro">The attacker just sits nearby and listens. When message ② flew past, they <b>copied it</b> — no password needed to capture. Now they take it <b>offline</b> and guess passwords against the captured signature, as fast as their machine allows.</p>
+      <div class="haverow">
+        <div class="havebox has"><h4>✓ What they captured</h4><ul><li>SSID + both MAC addresses</li><li>ANonce + SNonce (both randoms)</li><li>The MIC (the signature)</li></ul></div>
+        <div class="havebox no"><h4>✗ What they DON'T have</h4><ul><li>The password</li><li>PMK · PTK · KCK</li><li>Any way to read it — only to <b>guess</b></li></ul></div>
+      </div>
+      <div class="toolrow"><span>🛠 Real tools:</span><span class="toolchip">airodump-ng</span><span class="toolchip">aireplay-ng --deauth</span><span class="toolchip">aircrack-ng</span><span class="toolchip">hashcat -m 22000</span></div>
+      <div class="hashwrap" style="margin-top:14px"><div class="hashlbl"><span>Captured handshake — hashcat <code>-m 22000</code> format</span><button id="copyHash">Copy</button></div>
+        <div class="hashline" id="hashline">— no handshake captured yet —</div></div>
+      <p class="sectlbl">Wordlist (one password per line — like a slice of <code>rockyou.txt</code>)</p>
+      <textarea id="wordlist" rows="6" spellcheck="false">123456
+password
+iloveyou
+admin123
+qwerty123
+football
+india123
+cricket
+rahul2004
+cricket123
+sunshine
+princess
+letmein</textarea>
+      <div class="btnrow"><button class="b-atk" id="crackBtn" disabled>▶ Start cracking</button><button class="b-ghost" id="bruteBtn">Try brute force (random 4 chars)</button></div>
+      <div class="crackstats" style="margin-top:14px"><span>tried: <b id="cTried">0</b></span><span>speed: <b id="cRate">0</b> guesses/s</span><span>elapsed: <b id="cTime">0.0s</b></span></div>
+      <div class="crackbar"><div class="crackfill" id="crackfill"></div></div>
+      <div class="term" id="term"><span class="try">$ waiting for a captured handshake…</span></div>
+      <div class="crackres" id="crackres"></div>
+
+      <div class="est">
+        <p class="sectlbl">Brute-force reality check — how long to guess <i>every</i> combination?</p>
+        <div class="estgrid">
+          <div class="ctl"><label>Password length</label><input id="eLen" type="number" value="8" min="1" max="20"></div>
+          <div class="ctl"><label>Characters used</label><select id="eSet"><option value="26">lowercase (a–z)</option><option value="36">letters+digits lowercase</option><option value="62" selected>A–Z a–z 0–9</option><option value="95">+ symbols (full keyboard)</option></select></div>
+          <div class="ctl"><label>Attacker's hardware</label><select id="eRate"><option value="150">this browser (measured)</option><option value="4500">laptop CPU (~4.5k/s)</option><option value="500000" selected>gaming GPU (~500k/s)</option><option value="5000000">8×GPU rig (~5M/s)</option></select></div>
+        </div>
+        <div class="estout"><div class="lbl">average time to crack</div><div class="big" id="eTime">—</div><div class="ks" id="eKs"></div></div>
+        <p class="sectlbl" style="margin-top:16px">Live strength — type any password</p>
+        <input id="pwTest" placeholder="e.g. your real Wi-Fi password">
+        <div class="estout" style="margin-top:10px"><div class="lbl">this password would take</div><div class="big" id="pwTime">—</div><div class="ks" id="pwInfo">type above to test</div><div class="pwbar"><div id="pwBar"></div></div></div>
+      </div>
+    </div>
+
+    <!-- PMKID -->
+    <div class="pmkcard" id="pmkcard">
+      <div class="atkhead"><span class="rd" style="background:#8b7dff;box-shadow:0 0 10px rgba(139,125,255,.6)"></span>PMKID — the clientless attack<span class="st" id="pmStatus">no client needed</span></div>
+      <p class="atkintro">This one skips the phone entirely. The attacker asks the router <b>directly</b>, and many routers reply with a <b>PMKID</b> baked into Message ① — built from only the master key and the two MAC addresses. One request, no waiting for anyone to connect, no deauth. (Not every router exposes one — when it doesn't, nothing comes back.)</p>
+      <div class="channel" style="height:70px">
+        <div class="node r" id="pm-r">AP</div>
+        <div class="beam" id="pm-beam"></div>
+        <div class="packet" id="pm-pkt"><span class="pk"></span><span id="pm-lbl"></span></div>
+        <div class="node c" id="pm-a" style="background:#2a0f16;border-color:var(--atk);color:#ffb3c2">🎯</div>
+      </div>
+      <div class="haverow">
+        <div class="havebox pmkrbox"><h4 style="color:var(--pmk);margin:0 0 4px;font-size:11px;letter-spacing:.4px;text-transform:uppercase">Router (AP)</h4>
+          <div class="slot" id="pm-pmk" style="margin:6px 0 0"><div class="k"><span>PMK</span></div><div class="v"></div></div>
+          <div class="slot" id="pm-pmkid" style="margin:6px 0 0"><div class="k"><span>PMKID it puts in Message ①</span></div><div class="v"></div></div></div>
+        <div class="havebox no"><h4>🎯 Attacker captured</h4>
+          <div class="slot" id="pm-cap" style="margin:6px 0 0"><div class="k"><span>PMKID</span></div><div class="v"></div></div>
+          <div style="font-size:12px;color:var(--muted);margin-top:8px">No client. No nonces. No MIC. Just this one value to attack.</div></div>
+      </div>
+      <div class="toolrow"><span>🛠 Real tools:</span><span class="toolchip">hcxdumptool</span><span class="toolchip">hcxpcapngtool</span><span class="toolchip">hashcat -m 22000</span></div>
+      <div class="formula" style="border-left-color:#8b7dff;color:#cfc6ff;margin-top:12px">PMKID = HMAC-SHA1( PMK , "PMK Name" + AP_MAC + STA_MAC )</div>
+      <div class="hashwrap"><div class="hashlbl"><span>Captured PMKID — hashcat <code>-m 22000</code> (type 01)</span><button id="pmCopy">Copy</button></div>
+        <div class="hashline" id="pm-hash">— run the capture above —</div></div>
+      <div class="btnrow">
+        <button class="b-primary" id="pmRunBtn" style="background:linear-gradient(135deg,#8b7dff,#6a5cd8)">▶ Run PMKID capture</button>
+        <button class="b-atk" id="pmCrackBtn" disabled>▶ Crack the PMKID</button></div>
+      <div class="crackstats" style="margin-top:14px"><span>tried: <b id="pmTried">0</b></span><span>speed: <b id="pmRate">0</b> guesses/s</span><span>elapsed: <b id="pmTime">0.0s</b></span></div>
+      <div class="crackbar"><div class="crackfill" id="pmFill" style="background:linear-gradient(90deg,#8b7dff,#ff8f1f)"></div></div>
+      <div class="term" id="pmTerm"><span class="try">$ run the PMKID capture to begin…</span></div>
+      <div class="crackres" id="pmRes"></div>
+      <p style="font-size:12.5px;color:var(--muted);margin:12px 0 0">Same wordlist as above. Each guess here does <b>one less step</b> than the handshake crack — just PMK → PMKID, no PTK. Faster to set up, but a strong password is still unguessable.</p>
+    </div>
+
+    <!-- GLOSSARY -->
+    <details class="glossary">
+      <summary>📖 Glossary — tap any time you forget a term</summary>
+      <div class="gterms">
+        <div><b>SSID</b> — the Wi-Fi network's name.</div>
+        <div><b>BSSID</b> — the router's MAC address (its hardware ID).</div>
+        <div><b>Password (PSK)</b> — the shared secret you type to join.</div>
+        <div><b>PMK</b> — 256-bit master key from password + SSID. Same on both sides.</div>
+        <div><b>PTK</b> — one-time session key for this connection, from PMK + both randoms.</div>
+        <div><b>KCK</b> — the slice of the PTK that <i>signs</i> messages.</div>
+        <div><b>KEK</b> — the slice that encrypts the group key.</div>
+        <div><b>TK</b> — the slice that encrypts your actual traffic.</div>
+        <div><b>MIC</b> — the signature proving you know the password, without sending it.</div>
+        <div><b>GTK</b> — shared key for broadcast traffic to all devices.</div>
+        <div><b>Nonce</b> — a one-time random number. ANonce = router's, SNonce = phone's.</div>
+        <div><b>PMKID</b> — a fingerprint of the PMK some routers reveal → clientless attack.</div>
+        <div><b>EAPOL</b> — the message format the handshake travels in.</div>
+        <div><b>4-way handshake</b> — the 4 messages that prove the password and set up keys.</div>
+        <div><b>Deauth</b> — a forced disconnect, to make a device reconnect so its handshake can be caught.</div>
+        <div><b>Monitor mode</b> — a Wi-Fi card mode that sniffs all nearby traffic, needed to capture.</div>
+      </div>
+    </details>
+  </div>
+
+  <p class="hint">Real cryptography (PBKDF2-SHA1 · HMAC-SHA1) runs in your browser — every value, and every crack attempt, is genuine.</p>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const enc=new TextEncoder();
+const RM=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let speedMul=1,runId=0,step=-1,playing=false,S=null;
+let SCR=RM?0:800,FLY=RM?200:1250,STAG=RM?0:430,CMP=RM?300:1300;
+const DWELL=[3300,2900,4000,3300,4500,2900,3900];
+let captured=false,cracking=false,crackId=0,measuredRate=150;
+let pmkCaptured=false,pmCracking=false,pmId=0;
+
+/* theme */
+function applyTheme(th){document.documentElement.setAttribute('data-theme',th);$('themeBtn').textContent=th==='light'?'☀️':'🌙';try{localStorage.setItem('wpaTheme',th)}catch(e){}}
+let _saved;try{_saved=localStorage.getItem('wpaTheme')}catch(e){}
+applyTheme(_saved||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'));
+$('themeBtn').onclick=()=>applyTheme(document.documentElement.getAttribute('data-theme')==='light'?'dark':'light');
+
+/* crypto */
+function toHex(u8){return Array.from(u8).map(b=>b.toString(16).padStart(2,'0')).join('')}
+function strHex(s){return toHex(enc.encode(s))}
+function macBytes(s){const h=s.replace(/[^0-9a-fA-F]/g,'');const a=new Uint8Array(6);for(let i=0;i<6;i++)a[i]=parseInt(h.substr(i*2,2),16)||0;return a}
+function hexBytes(s){const h=s.replace(/[^0-9a-fA-F]/g,'');const a=new Uint8Array(h.length/2);for(let i=0;i<a.length;i++)a[i]=parseInt(h.substr(i*2,2),16);return a}
+function cmpB(a,b){for(let i=0;i<Math.min(a.length,b.length);i++){if(a[i]!==b[i])return a[i]-b[i]}return a.length-b.length}
+function cat(...a){let n=0;a.forEach(x=>n+=x.length);const r=new Uint8Array(n);let o=0;a.forEach(x=>{r.set(x,o);o+=x.length});return r}
+async function pbkdf2(p,s,it,bits){const k=await crypto.subtle.importKey('raw',enc.encode(p),'PBKDF2',false,['deriveBits']);return new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt:enc.encode(s),iterations:it,hash:'SHA-1'},k,bits))}
+async function hmac(kB,dB){const k=await crypto.subtle.importKey('raw',kB,{name:'HMAC',hash:'SHA-1'},false,['sign']);return new Uint8Array(await crypto.subtle.sign('HMAC',k,dB))}
+async function prf(kB,label,dB,bits){const n=bits/8;let r=new Uint8Array(0);let i=0;while(r.length<n){r=cat(r,await hmac(kB,cat(enc.encode(label),Uint8Array.of(0),dB,Uint8Array.of(i))));i++}return r.slice(0,n)}
+const EAPOL=enc.encode("EAPOL-Key frame (message 2 body)");
+const L="Pairwise key expansion";
+
+async function computeAll(){
+  const ssid=$('ssid').value,rp=$('rpass').value,cp=$('cpass').value;
+  const AA=macBytes($('rmac').value),SA=macBytes($('cmac').value);
+  if(!$('anonce').value)genNonces();
+  const AN=hexBytes($('anonce').value),SN=hexBytes($('snonce').value);
+  const lm=cmpB(AA,SA)<=0?AA:SA,hm=cmpB(AA,SA)<=0?SA:AA,ln=cmpB(AN,SN)<=0?AN:SN,hn=cmpB(AN,SN)<=0?SN:AN;
+  const data=cat(lm,hm,ln,hn);
+  async function side(pw){const pmk=await pbkdf2(pw,ssid,4096,256);const ptk=await prf(pmk,L,data,384);
+    return{pmk:toHex(pmk),ptk:toHex(ptk),kck:toHex(ptk.slice(0,16)),mic:toHex((await hmac(ptk.slice(0,16),EAPOL)).slice(0,16))}}
+  const c=await side(cp),r=await side(rp);
+  const rpmk=await pbkdf2(rp,ssid,4096,256);
+  const pmkid=toHex((await hmac(rpmk,cat(enc.encode("PMK Name"),AA,SA))).slice(0,16));
+  return{rp,cp,ssid,data,AA,SA,AAh:toHex(AA),SAh:toHex(SA),AN:toHex(AN),SN:toHex(SN),client:c,router:r,pmkid,match:c.mic===r.mic};
+}
+function genNonces(){$('anonce').value=toHex(crypto.getRandomValues(new Uint8Array(32)));$('snonce').value=toHex(crypto.getRandomValues(new Uint8Array(32)));$('nonceRow').classList.add('show')}
+$('genBtn').onclick=genNonces;
+
+const alive=t=>t===runId;const token=()=>++runId;const wait=ms=>new Promise(r=>setTimeout(r,ms*speedMul));
+function scramble(el,final,t){return new Promise(res=>{if(SCR<=0){el.textContent=final;return res()}
+  const ch='0123456789abcdef',n=final.length,st=performance.now();
+  (function f(now){if(!alive(t)){el.textContent=final;return res()}
+    const p=Math.min(1,(now-st)/(SCR*speedMul)),lock=Math.floor(p*n);let s='';
+    for(let i=0;i<n;i++)s+= i<lock?final[i]:ch[Math.random()*16|0];el.textContent=s;
+    if(p<1)requestAnimationFrame(f);else{el.textContent=final;res()}})(st)})}
+async function reveal(id,val,t,anim,cls){const s=$(id);s.classList.add('show');if(cls)s.classList.add(cls);const v=s.querySelector('.v');
+  if(anim){await scramble(v,val,t);s.classList.add('flash');setTimeout(()=>s.classList.remove('flash'),700)}else v.textContent=val}
+function active(side,cls){['panel-r','panel-c'].forEach(p=>$(p).classList.remove('active','computing'));if(side)$('panel-'+side).classList.add(cls||'active')}
+async function fly(dir,label,t){const p=$('packet'),beam=$('beam'),fromR=dir==='r2c';
+  $('pktlabel').textContent=label;p.style.display='flex';p.classList.remove('fly');p.style.left=fromR?'13%':'87%';
+  $('node-'+(fromR?'r':'c')).classList.add('tx');setTimeout(()=>document.querySelectorAll('.node').forEach(n=>n.classList.remove('tx')),900);
+  beam.classList.add('on');await wait(70);if(!alive(t)){beam.classList.remove('on');p.style.display='none';return}
+  p.classList.add('fly');p.style.left=fromR?'87%':'13%';await wait(FLY);beam.classList.remove('on');
+  const dest=$('node-'+(fromR?'c':'r'));dest.classList.add('hit');setTimeout(()=>dest.classList.remove('hit'),500);
+  p.style.opacity='0';setTimeout(()=>{p.style.display='none';p.style.opacity='1'},300)}
+async function captureAnim(t){$('atklink').classList.add('on');const ap=$('atkpacket');ap.style.display='block';ap.style.top='27px';
+  await wait(60);if(!alive(t))return;ap.style.top='56px';$('node-atk').classList.add('capturing');
+  await wait(520);ap.style.opacity='0';setTimeout(()=>{ap.style.display='none';ap.style.opacity='1'},300);captureHandshake()}
+
+function stepData(){const c=S.client,r=S.router;return[
+ {s:"Step 0 of 6",t:"Both sides build the PMK",f:"PMK = PBKDF2( password , SSID , 4096 rounds , 256 bits )",
+  vals:[["Router PMK — from \""+S.rp+"\"",r.pmk],["Client PMK — from \""+S.cp+"\"",c.pmk]],
+  e:"Before <b>any</b> message, each side turns the password + the network name into a 256-bit master key — <b>on its own, no talking yet.</b> 4096 rounds of hashing make it slow on purpose.",tools:[]},
+ {s:"Message ① of 4",t:"Router → Client: ANonce",f:"(router rolls a fresh 256-bit random number)",
+  vals:[["ANonce (sent in the clear)",S.AN]],
+  e:"The router sends its <b>random number</b>. It isn't secret — it's just an ingredient both sides will stir into the session key.",tools:["airmon-ng","airodump-ng"]},
+ {s:"Client computes",t:"Client builds the PTK and signs",f:"PTK = PRF( PMK , \"Pairwise key expansion\" , MACs + both nonces )\nMIC = HMAC-SHA1( KCK , message )",
+  vals:[["Client PTK (384-bit session key)",c.ptk],["KCK — the part that signs",c.kck],["MIC — the signature",c.mic]],
+  e:"Now the phone has <b>both</b> random numbers, so it builds the one-time session key (<b>PTK</b>), takes the signing part (<b>KCK</b>), and signs the message → the <b>MIC</b>.",tools:[]},
+ {s:"Message ② of 4",t:"Client → Router: SNonce + MIC",f:"on the air:  SNonce  +  MIC          ( the PTK is NOT sent )",
+  vals:[["SNonce",S.SN],["MIC",c.mic]],
+  e:"The phone sends its random number and the signature. <b>The key itself never travels</b> — only the nonce and the MIC. An <b>attacker nearby copies this exact packet</b> (see the attacker's console below).",tools:["airodump-ng","aireplay-ng --deauth"]},
+ {s:"Router verifies",t:"Router rebuilds the key and checks the signature",f:"router: PTK = PRF(PMK,…) → MIC′ = HMAC-SHA1(KCK, message)\ncompare   MIC′   vs   the MIC received",
+  vals:[["Router's expected MIC",r.mic],["Client's sent MIC",c.mic],["Verdict",S.match?"MATCH ✓":"MISMATCH ✗"]],
+  e:S.match?"The router built its <b>own</b> key from its real password, re-made the signature, and it <b>matches</b>. The phone proved it knows the password — <b>without ever sending it.</b>":"The typed password was different → different PMK → PTK → KCK → MIC. The router's expected signature <b>doesn't match</b>. <b>Rejected.</b>",tools:[]},
+ {s:"Message ③ of 4",t:"Router → Client: its MIC + group key",f:"router → phone:  router's MIC  +  GTK (encrypted)  +  \"install keys\"",
+  vals:[["GTK","the shared broadcast key"]],
+  e:"The router sends <b>its own</b> signature (so now both sides are proven to each other) plus the shared broadcast key (<b>GTK</b>), and says: install the keys.",tools:[]},
+ {s:"Message ④ of 4",t:"Client → Router: ACK",f:S.match?"handshake complete  →  DHCP gives an IP  →  internet":"handshake failed  →  no connection",vals:[],
+  e:S.match?"The phone confirms the keys are in. Handshake <b>complete</b> → the router hands out an <b>IP address</b> → you're online. And the attacker now holds a full handshake to attack offline, forever.":"No valid handshake → no keys installed, <b>no IP given</b>. The phone shows \"incorrect password.\"",tools:[]}
+]}
+
+function renderTools(tools){const el=$('dtools');
+  if(tools&&tools.length){el.classList.remove('muted');el.innerHTML="<span>🛠 Real tools used here:</span>"+tools.map(t=>"<code>"+t+"</code>").join('')}
+  else{el.classList.add('muted');el.innerHTML="🛠 No tools — this happens <i>inside</i> the device; nothing is on the air to capture here."}}
+let _rt=null;
+function renderText(i){const d=stepData()[i];
+  const p=$('progress');p.innerHTML='';for(let k=0;k<7;k++){const dot=document.createElement('div');dot.className='pdot'+(k<i?' done':'')+(k===i?' on':'');p.appendChild(dot)}
+  $('playfill').style.width=(i/6*100)+'%';
+  const det=$('detail');det.classList.add('fade');clearTimeout(_rt);
+  _rt=setTimeout(()=>{$('dstep').textContent=d.s;$('dtitle').textContent=d.t;$('dformula').textContent=d.f;
+    const dv=$('dvals');dv.innerHTML='';d.vals.forEach(([k,v])=>{const el=document.createElement('div');el.className='dval';
+      el.innerHTML="<div class='vk'></div><div class='vv'></div>";el.querySelector('.vk').textContent=k;el.querySelector('.vv').textContent=v;dv.appendChild(el)});
+    $('dexplain').innerHTML=d.e;renderTools(d.tools);det.classList.remove('fade')},150)}
+async function animStep(i,t){const c=S.client,r=S.router;
+  if(i===0){active('r');await reveal('r-pmk',r.pmk,t,true);if(!alive(t))return;active('c');await wait(STAG);await reveal('c-pmk',c.pmk,t,true);active()}
+  else if(i===1){active('r');await reveal('r-anonce',S.AN,t,true);if(!alive(t))return;await wait(STAG);await fly('r2c','① ANonce',t);active('c','active');setTimeout(()=>active(),400)}
+  else if(i===2){active('c','computing');await reveal('c-ptk',c.ptk,t,true);if(!alive(t))return;await wait(STAG);await reveal('c-kck',c.kck,t,true);if(!alive(t))return;await wait(STAG);await reveal('c-mic',c.mic,t,true,'show');active()}
+  else if(i===3){active('c');await reveal('c-snonce',S.SN,t,true);if(!alive(t))return;await wait(STAG);await fly('c2r','② SNonce + MIC',t);if(!alive(t))return;await captureAnim(t);active()}
+  else if(i===4){active('r','computing');await reveal('r-ptk',r.ptk,t,true);if(!alive(t))return;await wait(STAG);await reveal('r-kck',r.kck,t,true);if(!alive(t))return;await wait(STAG);await reveal('r-mic',r.mic,t,true);active();if(!alive(t))return;
+    await wait(300);$('r-mic').classList.add('comparing');$('c-mic').classList.add('comparing');await wait(CMP);if(!alive(t))return;
+    $('r-mic').classList.remove('comparing');$('c-mic').classList.remove('comparing');const cls=S.match?'ok':'bad';
+    ['r-mic','c-mic'].forEach(id=>{$(id).classList.add(cls);if(S.match)$(id).classList.add('okpulse');else $(id).classList.add('shake');setTimeout(()=>$(id).classList.remove('okpulse','shake'),1000)})}
+  else if(i===5){await fly('r2c','③ MIC + GTK',t);active('c','active');setTimeout(()=>active(),400)}
+  else if(i===6){await fly('c2r','④ ACK',t);active();if(!alive(t))return;await wait(200);showBanner()}}
+function setFinal(i){const c=S.client,r=S.router;
+  if(i===0){reveal('r-pmk',r.pmk,0,false);reveal('c-pmk',c.pmk,0,false)}
+  if(i===1)reveal('r-anonce',S.AN,0,false);
+  if(i===2){reveal('c-ptk',c.ptk,0,false);reveal('c-kck',c.kck,0,false);reveal('c-mic',c.mic,0,false)}
+  if(i===3){reveal('c-snonce',S.SN,0,false);$('atklink').classList.add('on');$('node-atk').classList.add('capturing');captureHandshake()}
+  if(i>=4){reveal('r-ptk',r.ptk,0,false);reveal('r-kck',r.kck,0,false);reveal('r-mic',r.mic,0,false);const cls=S.match?'ok':'bad';$('r-mic').classList.add(cls);$('c-mic').classList.add(cls)}
+  if(i>=6)showBanner()}
+function showBanner(){const b=$('banner');if(S.match){b.className="banner ok show";b.innerHTML="✓ Connected<div class='small'>Signatures matched — password proven, keys installed, IP assigned.</div>"}else{b.className="banner bad show";b.innerHTML="✗ Wrong password<div class='small'>Signatures didn't match — the router rejected the client.</div>"}}
+function resetVisual(){document.querySelectorAll('.panel .slot').forEach(s=>{s.className=s.className.replace(/\b(show|flash|ok|bad|okpulse|shake|comparing)\b/g,'').trim();s.querySelector('.v').textContent=''});
+  $('banner').className='banner';$('packet').style.display='none';$('beam').classList.remove('on');$('atklink').classList.remove('on');$('node-atk').classList.remove('capturing');active();endDwell();resetAttacker();resetPmkid()}
+
+/* smooth dwell */
+function startDwell(ms){const f=$('dwellfill');$('dwellbar').classList.add('on');f.style.transition='none';f.style.width='0';void f.offsetWidth;f.style.transition='width '+(ms*speedMul)+'ms linear';f.style.width='100%'}
+function endDwell(){const f=$('dwellfill');$('dwellbar').classList.remove('on');f.style.transition='none';f.style.width='0'}
+
+/* attacker */
+function captureHandshake(){if(captured||!S)return;captured=true;
+  $('hashline').textContent="WPA*02*"+S.client.mic+"*"+S.AAh+"*"+S.SAh+"*"+strHex(S.ssid)+"*"+S.AN+"*"+toHex(EAPOL)+"*00";
+  $('atkstatus').textContent="handshake captured ✓";$('atkstatus').classList.add('got');
+  $('crackBtn').disabled=false;termClear();termLine("$ hcxpcapngtool captured.pcapng  →  hash.hc22000","cmd");
+  termLine("[*] 1 WPA2 handshake for ESSID \""+S.ssid+"\"","info");termLine("[*] ready — load a wordlist and start","info")}
+function resetAttacker(){captured=false;cracking=false;crackId++;
+  $('atkstatus').textContent="waiting to capture…";$('atkstatus').classList.remove('got');
+  $('hashline').textContent="— no handshake captured yet —";$('crackBtn').disabled=true;$('crackBtn').textContent="▶ Start cracking";
+  $('cTried').textContent="0";$('cRate').textContent="0";$('cTime').textContent="0.0s";$('crackfill').style.width="0";
+  $('crackres').className="crackres";termClear();termLine("$ waiting for a captured handshake…","try")}
+function termClear(){$('term').innerHTML=""}
+function termLine(txt,cls){const t=$('term');const s=document.createElement('div');if(cls)s.className=cls;s.textContent=txt;t.appendChild(s);while(t.children.length>400)t.removeChild(t.firstChild);t.scrollTop=t.scrollHeight}
+async function tryWord(w){const pmk=await pbkdf2(w,S.ssid,4096,256);const ptk=await prf(pmk,L,S.data,384);return toHex((await hmac(ptk.slice(0,16),EAPOL)).slice(0,16))===S.client.mic}
+async function crack(){if(cracking){cracking=false;return}
+  const words=[...new Set($('wordlist').value.split(/[\r\n]+/).map(w=>w.trim()).filter(Boolean))];if(!words.length)return;
+  cracking=true;const my=++crackId;$('crackBtn').textContent="■ Stop";$('crackres').className="crackres";
+  termClear();termLine("$ hashcat -m 22000 hash.hc22000 wordlist.txt","cmd");termLine("[*] "+words.length+" candidate passwords loaded","info");
+  let n=0,found=null;const t0=performance.now();
+  for(const w of words){if(!cracking||my!==crackId)break;n++;const ok=await tryWord(w);
+    const el=(performance.now()-t0)/1000,rate=Math.max(1,Math.round(n/el));
+    $('cTried').textContent=n;$('cRate').textContent=rate.toLocaleString();$('cTime').textContent=el.toFixed(1)+"s";$('crackfill').style.width=(n/words.length*100)+'%';measuredRate=rate;
+    if(ok){found=w;termLine("[+] "+w+"   ✓  KEY FOUND","found");break}else termLine("[-] "+w+"   ✗","miss")}
+  const el=((performance.now()-t0)/1000).toFixed(1);cracking=false;$('crackBtn').textContent="▶ Start cracking";if(my!==crackId)return;
+  const res=$('crackres');if(found){res.className="crackres ok show";res.innerHTML="🔓 Cracked: <span style='font-family:monospace'>"+found+"</span><div class='small'>Found in "+n+" guesses · "+el+"s. The whole network is now open to the attacker.</div>"}
+  else{termLine("[!] exhausted — password not in wordlist","info");res.className="crackres no show";res.innerHTML="🔒 Not cracked<div class='small'>The real password wasn't in the list. A long, random password simply isn't in any wordlist — that's the whole defense.</div>"}
+  if($('eRate').value==="150"){updateEst();pwStrength()}}
+
+/* PMKID */
+function pmTerm(txt,cls){const t=$('pmTerm');const s=document.createElement('div');if(cls)s.className=cls;s.textContent=txt;t.appendChild(s);while(t.children.length>400)t.removeChild(t.firstChild);t.scrollTop=t.scrollHeight}
+async function flyP(dir,label,t){const p=$('pm-pkt'),b=$('pm-beam'),fromA=dir==='a2r';
+  $('pm-lbl').textContent=label;p.style.display='flex';p.classList.remove('fly');p.style.left=fromA?'87%':'13%';
+  $(fromA?'pm-a':'pm-r').classList.add('tx');setTimeout(()=>{$('pm-a').classList.remove('tx');$('pm-r').classList.remove('tx')},900);
+  b.classList.add('on');await wait(70);if(!alive(t)){b.classList.remove('on');p.style.display='none';return}
+  p.classList.add('fly');p.style.left=fromA?'13%':'87%';await wait(FLY);b.classList.remove('on');
+  const d=$(fromA?'pm-r':'pm-a');d.classList.add('hit');setTimeout(()=>d.classList.remove('hit'),500);
+  p.style.opacity='0';setTimeout(()=>{p.style.display='none';p.style.opacity='1'},300)}
+function resetPmkid(){pmkCaptured=false;pmCracking=false;pmId++;
+  ['pm-pmk','pm-pmkid','pm-cap'].forEach(id=>{const s=$(id);if(!s)return;s.classList.remove('show','flash');s.querySelector('.v').textContent=''});
+  if(!$('pm-hash'))return;
+  $('pm-hash').textContent="— run the capture above —";$('pmStatus').textContent="no client needed";$('pmStatus').classList.remove('got');
+  $('pmCrackBtn').disabled=true;$('pmRunBtn').disabled=false;$('pmCrackBtn').textContent="▶ Crack the PMKID";
+  $('pmTried').textContent="0";$('pmRate').textContent="0";$('pmTime').textContent="0.0s";$('pmFill').style.width="0";
+  $('pmRes').className="crackres";$('pmTerm').innerHTML="";pmTerm("$ run the PMKID capture to begin…","try");
+  $('pm-beam').classList.remove('on');$('pm-pkt').style.display='none'}
+async function runPmkid(){if(!S)return;const t=token();resetPmkid();
+  pmTerm("$ hcxdumptool -i wlan0 --rds=1   (asking the AP directly)","cmd");
+  await reveal('pm-pmk',S.router.pmk,t,true);if(!alive(t))return;
+  await wait(STAG);await flyP('a2r','association request',t);if(!alive(t))return;
+  await wait(STAG);await flyP('r2a','Message ① + PMKID',t);if(!alive(t))return;
+  await reveal('pm-pmkid',S.pmkid,t,true);if(!alive(t))return;await reveal('pm-cap',S.pmkid,t,true);
+  pmkCaptured=true;$('pmStatus').textContent="PMKID captured ✓";$('pmStatus').classList.add('got');
+  $('pm-hash').textContent="WPA*01*"+S.pmkid+"*"+S.AAh+"*"+S.SAh+"*"+strHex(S.ssid)+"***";
+  $('pmCrackBtn').disabled=false;pmTerm("[*] PMKID for \""+S.ssid+"\" captured — no client ever connected","info");pmTerm("[*] ready — crack it against the wordlist above","info")}
+async function tryPmkid(w){const pmk=await pbkdf2(w,S.ssid,4096,256);return toHex((await hmac(pmk,cat(enc.encode("PMK Name"),S.AA,S.SA))).slice(0,16))===S.pmkid}
+async function crackPmkid(){if(pmCracking){pmCracking=false;return}if(!pmkCaptured)return;
+  const words=[...new Set($('wordlist').value.split(/[\r\n]+/).map(w=>w.trim()).filter(Boolean))];if(!words.length)return;
+  pmCracking=true;const my=++pmId;$('pmCrackBtn').textContent="■ Stop";$('pmRes').className="crackres";
+  $('pmTerm').innerHTML="";pmTerm("$ hashcat -m 22000 pmkid.hc22000 wordlist.txt","cmd");pmTerm("[*] "+words.length+" candidates — cracking the PMKID","info");
+  let n=0,found=null;const t0=performance.now();
+  for(const w of words){if(!pmCracking||my!==pmId)break;n++;const ok=await tryPmkid(w);
+    const el=(performance.now()-t0)/1000,rate=Math.max(1,Math.round(n/el));
+    $('pmTried').textContent=n;$('pmRate').textContent=rate.toLocaleString();$('pmTime').textContent=el.toFixed(1)+"s";$('pmFill').style.width=(n/words.length*100)+'%';measuredRate=rate;
+    if(ok){found=w;pmTerm("[+] "+w+"   ✓  KEY FOUND","found");break}else pmTerm("[-] "+w+"   ✗","miss")}
+  const el=((performance.now()-t0)/1000).toFixed(1);pmCracking=false;$('pmCrackBtn').textContent="▶ Crack the PMKID";if(my!==pmId)return;
+  const r=$('pmRes');if(found){r.className="crackres ok show";r.innerHTML="🔓 Cracked via PMKID: <span style='font-family:monospace'>"+found+"</span><div class='small'>Found in "+n+" guesses · "+el+"s — and no device ever had to connect.</div>"}
+  else{pmTerm("[!] exhausted — not in wordlist","info");r.className="crackres no show";r.innerHTML="🔒 Not cracked<div class='small'>PMKID only speeds up the capture — a strong password still can't be guessed.</div>"}}
+
+/* estimator + strength */
+function fmtTime(sec){if(sec<1)return"< 1 second";const u=[["second",60],["minute",60],["hour",24],["day",365],["year",0]];let v=sec,i=0;
+  while(i<u.length-1&&v>=u[i][1]){v/=u[i][1];i++}
+  if(u[i][0]==="year"&&v>=1e3){if(v>=1e6)return v.toExponential(1).replace("e+","e")+" years";return Math.round(v).toLocaleString()+" years"}
+  return v.toFixed(v<10?1:0)+" "+u[i][0]+(v>=1.5?"s":"")}
+function fmtBig(n){if(!isFinite(n))return"∞";if(n<1e6)return Math.round(n).toLocaleString();return n.toExponential(2).replace("e+","e")}
+function rateNow(){let r=parseInt($('eRate').value);return $('eRate').value==="150"?measuredRate:r}
+function updateEst(){const len=Math.max(1,Math.min(20,parseInt($('eLen').value)||1));const cs=parseInt($('eSet').value);
+  const combos=Math.pow(cs,len),sec=combos/2/rateNow();
+  $('eTime').textContent=fmtTime(sec);$('eKs').textContent=fmtBig(combos)+" combinations  ·  @ "+rateNow().toLocaleString()+" guesses/s"}
+function pwStrength(){const p=$('pwTest').value,info=$('pwInfo'),bar=$('pwBar');
+  if(!p){$('pwTime').textContent="—";info.textContent="type above to test";bar.style.width="0";return}
+  let cs=0;if(/[a-z]/.test(p))cs+=26;if(/[A-Z]/.test(p))cs+=26;if(/[0-9]/.test(p))cs+=10;if(/[^A-Za-z0-9]/.test(p))cs+=33;
+  const combos=Math.pow(cs,p.length),sec=combos/2/rateNow();
+  $('pwTime').textContent=fmtTime(sec);
+  info.textContent=p.length+" chars · "+cs+"-char set · "+fmtBig(combos)+" combos @ "+rateNow().toLocaleString()+"/s";
+  const score=Math.min(1,Math.log10(combos+1)/22);bar.style.width=(score*100)+"%";
+  bar.style.background=sec<3600?"var(--bad)":(sec<31536000*100?"var(--msg)":"var(--ok)")}
+
+/* buttons / flow */
+function setButtons(){const atEnd=step>=6;$('backBtn').disabled=playing||step<=0;$('nextBtn').disabled=playing||atEnd;
+  $('nextBtn').textContent=step===5?"Finish →":"Next step →";$('resetBtn').disabled=playing;
+  $('playBtn').textContent=playing?"⏸ Pause":(atEnd?"⟲ Play again":"▶ Play full handshake");$('live').classList.toggle('on',playing)}
+async function gotoNext(){if(playing||step>=6)return;const t=token();step++;renderText(step);setButtons();await animStep(step,t);setButtons()}
+function gotoBack(){if(playing||step<=0)return;token();step--;resetVisual();for(let k=0;k<=step;k++)setFinal(k);renderText(step);setButtons()}
+async function play(){if(playing){playing=false;token();endDwell();setButtons();return}if(step>=6){step=-1;resetVisual()}
+  playing=true;setButtons();const t=token();
+  for(let i=step+1;i<=6;i++){if(!alive(t))break;step=i;renderText(i);await animStep(i,t);if(!alive(t))break;
+    if(i<6){startDwell(DWELL[i]);await wait(DWELL[i]);endDwell()}}
+  endDwell();if(alive(t)){playing=false;setButtons()}}
+$('startBtn').onclick=async()=>{$('startBtn').disabled=true;$('startBtn').textContent="Computing…";
+  try{S=await computeAll()}catch(e){alert("Check the MAC / nonce fields are valid hex.");$('startBtn').disabled=false;$('startBtn').textContent="Set up handshake →";return}
+  $('startBtn').disabled=false;$('startBtn').textContent="↻ Recompute";$('stage').style.display='block';
+  step=-1;resetVisual();token();step=0;renderText(0);setButtons();await animStep(0,runId);setButtons();updateEst();pwStrength();
+  $('stage').scrollIntoView({behavior:'smooth',block:'start'})};
+$('nextBtn').onclick=gotoNext;$('backBtn').onclick=gotoBack;$('playBtn').onclick=play;
+$('resetBtn').onclick=()=>{if(playing)return;token();step=0;resetVisual();renderText(0);setFinal(0);setButtons();$('stage').scrollIntoView({behavior:'smooth'})};
+$('speed').onclick=e=>{const b=e.target.closest('button');if(!b)return;speedMul=parseFloat(b.dataset.s);[...$('speed').children].forEach(x=>x.classList.toggle('on',x===b))};
+$('crackBtn').onclick=crack;
+$('bruteBtn').onclick=()=>{if(!captured||cracking)return;const ch='abcdefghijklmnopqrstuvwxyz0123456789';let s='';for(let i=0;i<4;i++)s+=ch[Math.random()*ch.length|0];
+  $('wordlist').value+="\n"+s;termLine("[*] added a random 4-char password to the list — now it's findable by brute force","info")};
+$('copyHash').onclick=()=>{navigator.clipboard?.writeText($('hashline').textContent).then(()=>{$('copyHash').textContent="Copied ✓";setTimeout(()=>$('copyHash').textContent="Copy",1500)}).catch(()=>{})};
+$('pmRunBtn').onclick=runPmkid;$('pmCrackBtn').onclick=crackPmkid;
+$('pmCopy').onclick=()=>{navigator.clipboard?.writeText($('pm-hash').textContent).then(()=>{$('pmCopy').textContent="Copied ✓";setTimeout(()=>$('pmCopy').textContent="Copy",1500)}).catch(()=>{})};
+['eLen','eSet','eRate'].forEach(id=>$(id).addEventListener('input',()=>{updateEst();pwStrength()}));
+$('pwTest').addEventListener('input',pwStrength);
+genNonces();
+</script>
+</body>
+</html>
